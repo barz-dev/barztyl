@@ -1122,7 +1122,7 @@ panel_resume_ui() {
     USER_EMAIL="$EMAIL"; USER_USERNAME="(existing)"; USER_FIRSTNAME="(existing)"; USER_LASTNAME="(existing)"; USER_PASSWORD=""
   fi
 
-  if [[ "$FQDN" == *.boxd.sh || "$(hostname -f 2>/dev/null || hostname)" == *boxd* || "$(hostname -f 2>/dev/null || hostname)" == *boxd* ]]; then
+  if [[ "$USER_MODE" == true || "$HAS_SYSTEMD" == false || "$FQDN" == *.boxd.sh || "$(hostname -f 2>/dev/null || hostname)" == *boxd* ]]; then
     CONFIGURE_FIREWALL=false
     CONFIGURE_LETSENCRYPT=false
     ASSUME_SSL=false
@@ -1162,7 +1162,18 @@ panel_resume_install() {
     systemctl enable --now "$CACHE_SERVICE" nginx mariadb cron 2>/dev/null || systemctl enable --now "$CACHE_SERVICE" nginx mariadb crond 2>/dev/null || true
     if [[ "$OS" == "ubuntu" || "$OS" == "debian" ]]; then systemctl enable --now "php${PHP_VERSION}-fpm" || true; else systemctl enable --now php-fpm || true; fi
   fi
-  check_db_connection
+  if ! check_db_connection; then
+    if [[ "$HAS_SYSTEMD" == false ]]; then
+      warning "MariaDB root access unavailable in this container. Falling back to SQLite container panel mode."
+      USER_MODE=true
+      [[ "$USER_USERNAME" == "(existing)" ]] && USER_USERNAME="barz"
+      [[ "$USER_FIRSTNAME" == "(existing)" ]] && USER_FIRSTNAME="barz"
+      [[ "$USER_LASTNAME" == "(existing)" ]] && USER_LASTNAME="dev"
+      user_panel_install
+      return
+    fi
+    exit 1
+  fi
   cd "$PANEL_DIR"
   output "Rebuilding panel frontend to apply the latest UI..."
   panel_composer_deps
