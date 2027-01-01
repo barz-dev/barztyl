@@ -440,6 +440,15 @@ panel_goodbye() {
 }
 panel_ui() {
   if [[ -d "$PANEL_DIR" ]]; then
+    if [[ -f "$PANEL_DIR/.env" ]]; then
+      warning "An existing Barztyl installation was detected."
+      printf '* Resume/finish this installation instead of reinstalling? (y/N): '
+      local resume_answer; read -r resume_answer
+      if is_yes "$resume_answer"; then
+        panel_resume_ui
+        return
+      fi
+    fi
     error "An existing Panel installation was detected. This script only supports fresh installations."
     output "You can remove existing installations by running the uninstall script."
     exit 1
@@ -785,6 +794,103 @@ panel_install() {
   create_db_user "$MYSQL_USER" "$MYSQL_PASSWORD"
   create_database "$MYSQL_DB" "$MYSQL_USER"
   configure_panel
+  panel_permissions
+  panel_cron
+  panel_queue
+  configure_nginx
+  [[ "$CONFIGURE_LETSENCRYPT" == true ]] && panel_letsencrypt
+}
+
+
+env_value() {
+  local key="$1" value
+  value="$(grep -E "^${key}=" "$PANEL_DIR/.env" | tail -n1 | cut -d= -f2- || true)"
+  value="${value%\"}"; value="${value#\"}"; value="${value%\'}"; value="${value#\'}"
+  printf '%s' "$value"
+}
+panel_resume_ui() {
+  welcome panel
+  check_arch_panel
+  MYSQL_DB="$(env_value DB_DATABASE)"; MYSQL_DB="${MYSQL_DB:-panel}"
+  MYSQL_USER="$(env_value DB_USERNAME)"; MYSQL_USER="${MYSQL_USER:-pterodactyl}"
+  MYSQL_PASSWORD="$(env_value DB_PASSWORD)"
+  TIMEZONE="$(env_value APP_TIMEZONE)"; TIMEZONE="${TIMEZONE:-Europe/Stockholm}"
+  EMAIL="$(env_value APP_SERVICE_AUTHOR)"
+  local app_url; app_url="$(env_value APP_URL)"
+  FQDN="${app_url#http://}"; FQDN="${FQDN#https://}"; FQDN="${FQDN%%/*}"
+  TELEMETRY="$(env_value PTERODACTYL_TELEMETRY_ENABLED)"; TELEMETRY="${TELEMETRY:-true}"
+
+  output "Resuming Barztyl installation in $PANEL_DIR"
+  output "Updating Barztyl files..."
+  git -C "$PANEL_DIR" pull --ff-only
+  cd "$PANEL_DIR"
+
+  if [[ -z "$EMAIL" ]] || ! valid_email "$EMAIL"; then
+    email_input EMAIL "Provide the email address that will be used to configure Let's Encrypt and Barztyl: " "Email cannot be empty or invalid"
+  fi
+  while true; do
+    printf '* Set the FQDN of this panel [%s]: ' "$FQDN"
+    local fqdn_input; read -r fqdn_input
+    [[ -n "$fqdn_input" ]] && FQDN="$fqdn_input"
+    valid_hostname "$FQDN" && break
+  done
+  FQDN="${FQDN%.}"
+  if [[ "$FQDN" == *:* && "$FQDN" != '['*']' ]]; then FQDN="[$FQDN]"; fi
+
+  local user_count="0"
+  user_count="$("$PHP_BIN" artisan tinker --execute='echo \Pterodactyl\Models\User::count();' 2>/dev/null | tail -n1 || echo 0)"
+  if [[ "$user_count" == "0" ]]; then
+    email_input USER_EMAIL "Email address for the initial admin account [$EMAIL]: " "Email cannot be empty or invalid" "$EMAIL"
+    while true; do required_input USER_USERNAME "Username for the initial admin account: " "Username cannot be empty"; valid_username "$USER_USERNAME" && break; done
+    while true; do required_input USER_FIRSTNAME "First name for the initial admin account: " "Name cannot be empty"; valid_name "$USER_FIRSTNAME" && break; done
+    while true; do required_input USER_LASTNAME "Last name for the initial admin account: " "Name cannot be empty"; valid_name "$USER_LASTNAME" && break; done
+    while true; do password_input USER_PASSWORD "Password for the initial admin account: " "Password cannot be empty"; valid_admin_password "$USER_PASSWORD" && break; done
+  else
+    USER_EMAIL="$EMAIL"; USER_USERNAME="(existing)"; USER_FIRSTNAME="(existing)"; USER_LASTNAME="(existing)"; USER_PASSWORD=""
+  fi
+
+  ask_firewall CONFIGURE_FIREWALL
+  if ! is_ip "$FQDN" && [[ "$FQDN" != "localhost" ]]; then
+    ask_letsencrypt
+    [[ "$CONFIGURE_LETSENCRYPT" == false ]] && ask_assume_ssl
+  else
+    warning "* Let's Encrypt will not be available for IP addresses."
+  fi
+  if [[ "$CONFIGURE_LETSENCRYPT" == true || "$ASSUME_SSL" == true ]]; then
+    verify_fqdn "$FQDN" || { error "Installation aborted."; exit 1; }
+  fi
+  panel_summary
+  printf '\n* Resume configuration completed. Continue with installation? (y/N): '
+  local confirm; read -r confirm
+  if is_yes "$confirm"; then
+    panel_resume_install "$user_count"
+    PANEL_INSTALLED_IN_SESSION=true
+    panel_goodbye
+  else
+    error "Installation aborted."
+    exit 1
+  fi
+}
+panel_resume_install() {
+  local user_count="$1"
+  output "Resuming installation.. this might take a while!"
+  panel_dependencies
+  check_db_connection
+  cd "$PANEL_DIR"
+  [[ -d vendor ]] || panel_composer_deps
+  [[ -f public/assets/manifest.json ]] || panel_composer_deps
+  create_db_user "$MYSQL_USER" "$MYSQL_PASSWORD"
+  create_database "$MYSQL_DB" "$MYSQL_USER"
+  local app_url="http://$FQDN"
+  [[ "$ASSUME_SSL" == true || "$CONFIGURE_LETSENCRYPT" == true ]] && app_url="https://$FQDN"
+  sed -i "s@^APP_URL=.*@APP_URL=$app_url@" .env
+  "$PHP_BIN" artisan migrate --seed --force
+  if [[ "$user_count" == "0" ]]; then
+    "$PHP_BIN" artisan p:user:make \
+      --email="$USER_EMAIL" --username="$USER_USERNAME" \
+      --name-first="$USER_FIRSTNAME" --name-last="$USER_LASTNAME" \
+      --password="$USER_PASSWORD" --admin=1
+  fi
   panel_permissions
   panel_cron
   panel_queue

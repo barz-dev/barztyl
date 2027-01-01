@@ -10,6 +10,7 @@ return new class extends Migration
 {
     public function up(): void
     {
+        Schema::dropIfExists('global_chat_messages');
         Schema::create('global_chat_messages', function (Blueprint $table): void {
             $table->id();
             $table->unsignedInteger('user_id')->index();
