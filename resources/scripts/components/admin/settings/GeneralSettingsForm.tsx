@@ -112,13 +112,12 @@ export default function GeneralSettingsForm({ settings }: { settings: AdminSetti
                 <div className='mt-4'><form.AppField name='welcomeText'>{(field) => <field.TextAreaField id='welcome_text' label='Welcome Text' rows={3} disabled={readOnly} />}</form.AppField></div>
                 <div className='mt-4'><form.AppField name='announcement'>{(field) => <field.TextAreaField id='announcement' label='Announcement Banner' rows={2} disabled={readOnly} />}</form.AppField></div>
                 <div className='mt-4'><form.AppField name='footerText'>{(field) => <field.TextField type='text' id='footer_text' label='Footer Text' disabled={readOnly} />}</form.AppField></div>
-                <div className='mt-8 border-t border-border pt-6'><h3 className='text-sm font-black uppercase tracking-[.25em]'>Resource Limits & Store</h3><p className='mt-1 text-xs text-muted-foreground'>0 = unlimited. Server melebihi batas akan disuspend otomatis oleh cron enforce-limits. Store memakai BuatQris: isi BUATQRIS_ACCOUNT_ID + BUATQRIS_SECRET_TOKEN di .env, webhook ke /api/client/store/webhook. QRIS.PW API key opsional via QRIS_PW_API_KEY.</p></div>
+                <div className='mt-8 border-t border-border pt-6'><h3 className='text-sm font-black uppercase tracking-[.25em]'>Resource Limits</h3><p className='mt-1 text-xs text-muted-foreground'>Batas global maksimum per server. 0 = unlimited. Contoh RAM 4096 = 4GB, CPU 200 = 2 core, Disk 10240 = 10GB. Server melebihi batas disuspend otomatis tiap 5 menit. Limit per server diatur di Admin → Servers → pilih server → Build → Resource Management.</p></div>
                 <div className='mt-4 grid gap-4 md:grid-cols-3'>
                     <form.AppField name='maxMemory'>{(field) => <field.TextField type='number' id='max_memory' label='Max RAM (MB)' disabled={readOnly} />}</form.AppField>
                     <form.AppField name='maxCpu'>{(field) => <field.TextField type='number' id='max_cpu' label='Max CPU (%)' disabled={readOnly} />}</form.AppField>
                     <form.AppField name='maxDisk'>{(field) => <field.TextField type='number' id='max_disk' label='Max Disk (MB)' disabled={readOnly} />}</form.AppField>
                 </div>
-                <div className='mt-6'><form.AppField name='storeEnabled'>{(field) => <field.SwitchField label='Store / Register Server' description='Aktifkan halaman buat akun, trial, dan beli server via QRIS.' disabled={readOnly} />}</form.AppField></div>
                 <div className='mt-6'><form.AppField name='chatEnabled'>{(field) => <field.SwitchField label='Global Chat' description='Enable the all-user chat room. Messages expire after 12 hours.' disabled={readOnly} />}</form.AppField></div>
                 <div className='flex justify-end mt-4'>
                     <form.AppForm>

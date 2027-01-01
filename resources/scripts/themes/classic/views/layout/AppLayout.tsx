@@ -61,7 +61,7 @@ function NavigationBar({ model }: { model: AppLayoutModel }) {
         <div className='sticky top-0 z-40 w-full border-b border-border bg-background/95 shadow-none overflow-x-auto scrollbar-none [&::-webkit-scrollbar]:hidden'>
             <SpinnerOverlay visible={model.signingOut} />
             <div className='mx-auto flex h-14 w-full max-w-panel flex-nowrap items-center'>
-                <div id='logo' className='flex-1 min-w-0'>
+                <div id='logo' className='min-w-0 shrink'>
                     <PanelLink
                         destination={{ to: '/' }}
                         className='block truncate text-xl sm:text-2xl font-header font-medium px-4 no-underline text-foreground hover:text-accent transition-colors duration-150'
@@ -73,7 +73,7 @@ function NavigationBar({ model }: { model: AppLayoutModel }) {
                         )}
                     </PanelLink>
                 </div>
-                <div className='flex h-full shrink-0 flex-nowrap items-center justify-center'>
+                <div className='flex h-full min-w-0 flex-1 flex-nowrap items-center justify-end overflow-x-auto scrollbar-none [&::-webkit-scrollbar]:hidden'>
                     <Slot name='nav.items.before' />
                     <View name='app.search' className={navItemClass} />
                     {model.links.map((link) => (
@@ -109,7 +109,8 @@ export default function AppLayout({ model, className, children }: ViewProps<'lay
     const [hello, setHello] = useState(true);
     const [accent, setAccent] = useState(() => localStorage.getItem('barztyl-accent') || '#2563eb');
     useEffect(() => { document.documentElement.style.setProperty('--accent', accent); localStorage.setItem('barztyl-accent', accent); }, [accent]);
-    useEffect(() => { const t1 = setTimeout(() => { setSplash(false); sessionStorage.setItem('barztyl-splash','1'); }, 3200); const t2 = setTimeout(() => setHello(false), 4200); return () => { clearTimeout(t1); clearTimeout(t2); }; }, []);
+    useEffect(() => { if (splash) return undefined; const t = setTimeout(() => setHello(false), 2500); return () => clearTimeout(t); }, [splash]);
+    const finishSplash = () => { setSplash(false); sessionStorage.setItem('barztyl-splash','1'); };
     useEffect(() => {
         const reduced = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
         const onScroll = () => setShowBackToTop(window.scrollY > 600);
@@ -151,7 +152,7 @@ export default function AppLayout({ model, className, children }: ViewProps<'lay
     }, []);
     return (
         <div className={className} style={background ? { backgroundImage: `linear-gradient(color-mix(in srgb, var(--background) 94%, transparent), color-mix(in srgb, var(--background) 97%, transparent)), url(${background})`, backgroundSize: 'cover', backgroundPosition: 'center top', backgroundRepeat: 'no-repeat', minHeight: '100vh' } : undefined}>
-            {splash && <div className='fixed inset-0 z-[100] flex flex-col items-center justify-center bg-[#0a0c12] text-white'><img src={background || '/images/barztyl-anime-background.webp'} alt='' className='absolute inset-0 h-full w-full object-cover opacity-50' /><div className='relative text-center'><p className='text-xs font-black uppercase tracking-[.4em] text-blue-400'>Barztyl</p><h1 className='mt-3 text-5xl font-black'>Domain Expansion_</h1><div className='mx-auto mt-6 h-1 w-48 overflow-hidden bg-white/20'><div className='barztyl-loading h-full bg-blue-500' /></div></div></div>}
+            {splash && <div onAnimationEnd={finishSplash} className='barztyl-splash fixed inset-0 z-[100] flex items-center justify-center overflow-hidden bg-[#0a0c12] text-white'><img src={background || '/images/barztyl-anime-background.webp'} alt='' className='barztyl-splash-img absolute inset-0 h-full w-full object-cover opacity-60' /><div className='relative text-center'><img src='/images/barztyl-chibi.svg' alt='' className='mx-auto h-28 w-28' /><p className='mt-4 text-xs font-black uppercase tracking-[.4em] text-blue-400'>Barztyl</p><h1 className='mt-2 text-5xl font-black'>Domain Expansion_</h1><div className='mx-auto mt-6 h-1 w-48 overflow-hidden bg-white/20'><div className='barztyl-loading h-full bg-blue-500' /></div></div></div>}
             {hello && !splash && <div className='fixed left-1/2 top-20 z-[90] -translate-x-1/2 border border-border bg-foreground px-5 py-3 font-black text-background shadow-xl'>Hello, {model.user.username} 👋</div>}
             <NavigationBar model={model} />
             <Main>{children}</Main>

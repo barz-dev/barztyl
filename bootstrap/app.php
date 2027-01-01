@@ -81,7 +81,7 @@ $app = Application::configure(basePath: $_ENV['APP_BASE_PATH'] ?? dirname(__DIR_
             fn (Request $request): bool => $request->is('api/client/servers/*/files', 'api/client/servers/*/files/*'),
         ]);
 
-        $middleware->preventRequestForgery(except: ['remote/*', 'daemon/*']);
+        $middleware->preventRequestForgery(except: ['remote/*', 'daemon/*', 'mcp', 'oauth/token', 'oauth/register']);
 
         $middleware->redirectGuestsTo('/auth/login');
 

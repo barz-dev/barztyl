@@ -1,9 +1,9 @@
 import { Bot, Copy, ExternalLink } from 'lucide-react';
 export default function McpConnect(){
-  const url = `${window.location.origin}/api/client/mcp`;
+  const url = `${window.location.origin}/mcp`;
   const copy = () => navigator.clipboard?.writeText(url);
   const ais = [
-    ['ChatGPT',`https://chatgpt.com/?connector=add&mcp_url=${encodeURIComponent(url)}`],['Claude',`https://claude.ai/settings/connectors?add=${encodeURIComponent(url)}`],['Gemini','https://gemini.google.com/'],['Muse','https://muse.ai/']
+    ['ChatGPT','https://chatgpt.com/plugins'],['Claude','https://claude.ai/customize/connectors'],['Gemini','https://gemini.google.com/'],['Muse','https://muse.ai/']
   ] as const;
   return <main className='mx-auto w-full max-w-panel px-4 py-6 sm:px-6'>
     <div className='barztyl-spotlight barztyl-tilt mb-6 border border-border bg-foreground p-6 text-background'>
@@ -19,7 +19,7 @@ export default function McpConnect(){
         <li>Buka menu <b className='text-foreground'>Add connector / MCP server</b> di AI kamu.</li>
         <li>Pilih transport <b className='text-foreground'>Streamable HTTP</b>.</li>
         <li>Masukkan URL MCP di bawah ini.</li>
-        <li>Buat API key di <b className='text-foreground'>Account → API Credentials</b>, lalu pakai sebagai Bearer token.</li>
+        <li>Pilih <b className='text-foreground'>OAuth</b>. Kamu akan diarahkan ke panel ini, klik <b className='text-foreground'>Allow Access</b>, lalu otomatis kembali ke AI.</li>
         <li>Simpan, lalu minta AI: “list my servers” atau “show leaderboard”.</li>
       </ol>
       <div className='mt-4 flex flex-wrap items-center gap-2 border border-border bg-background p-3'>

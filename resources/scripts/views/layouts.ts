@@ -222,7 +222,6 @@ const appLinks = (rootAdmin: boolean): AppLayoutLink[] => [
     { id: 'leaderboard', label: 'Leaderboard', destination: { to: '/leaderboard' }, exact: false, icon: 'trophy' },
     { id: 'mcp', label: 'Connect MCP', destination: { to: '/mcp' }, exact: false, icon: 'bot' },
     { id: 'support', label: 'Support', destination: { to: '/support' }, exact: false, icon: 'life-buoy' },
-    { id: 'store', label: 'Store', destination: { to: '/store' }, exact: false, icon: 'shopping-bag' },
     ...(rootAdmin
         ? [{ id: 'admin', label: 'Admin', destination: { to: '/panel' }, exact: false, icon: 'user-cog' } as const]
         : []),
