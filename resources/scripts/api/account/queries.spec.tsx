@@ -161,6 +161,10 @@ describe('session queries', () => {
                     accentColor: '#2563eb',
                     footerText: '',
                     chatEnabled: true,
+                    maxMemory: 0,
+                    maxCpu: 0,
+                    maxDisk: 0,
+                    storeEnabled: false,
                 })
             );
             await advanced.result.current.mutateAsync(

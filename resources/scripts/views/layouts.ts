@@ -31,7 +31,7 @@ export interface AuthLayoutModel {
 }
 
 export interface AppLayoutLink {
-    readonly id: 'dashboard' | 'chat' | 'leaderboard' | 'mcp' | 'admin' | 'account';
+    readonly id: 'dashboard' | 'chat' | 'leaderboard' | 'mcp' | 'support' | 'store' | 'admin' | 'account';
     readonly label: string;
     readonly destination: CorePanelDestination;
     /** Active only on the destination itself, not below it. */
@@ -221,6 +221,8 @@ const appLinks = (rootAdmin: boolean): AppLayoutLink[] => [
     { id: 'chat', label: 'Global Chat', destination: { to: '/chat' }, exact: false, icon: 'message-circle' },
     { id: 'leaderboard', label: 'Leaderboard', destination: { to: '/leaderboard' }, exact: false, icon: 'trophy' },
     { id: 'mcp', label: 'Connect MCP', destination: { to: '/mcp' }, exact: false, icon: 'bot' },
+    { id: 'support', label: 'Support', destination: { to: '/support' }, exact: false, icon: 'life-buoy' },
+    { id: 'store', label: 'Store', destination: { to: '/store' }, exact: false, icon: 'shopping-bag' },
     ...(rootAdmin
         ? [{ id: 'admin', label: 'Admin', destination: { to: '/panel' }, exact: false, icon: 'user-cog' } as const]
         : []),

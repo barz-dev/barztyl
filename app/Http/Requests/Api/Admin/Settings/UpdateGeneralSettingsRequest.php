@@ -41,6 +41,7 @@ class UpdateGeneralSettingsRequest extends AdminApiRequest
             'appearance.max_memory' => ['nullable','integer','min:0'],
             'appearance.max_cpu' => ['nullable','integer','min:0'],
             'appearance.max_disk' => ['nullable','integer','min:0'],
+            'appearance.store_enabled' => ['nullable','in:true,false'],
         ];
     }
 
@@ -79,6 +80,7 @@ class UpdateGeneralSettingsRequest extends AdminApiRequest
             'barztyl:appearance:max_memory' => (string) $this->integer('appearance.max_memory', 0),
             'barztyl:appearance:max_cpu' => (string) $this->integer('appearance.max_cpu', 0),
             'barztyl:appearance:max_disk' => (string) $this->integer('appearance.max_disk', 0),
+            'barztyl:appearance:store_enabled' => $this->string('appearance.store_enabled', 'false')->toString(),
         ];
     }
 }

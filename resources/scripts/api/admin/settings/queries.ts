@@ -43,6 +43,10 @@ export interface GeneralSettingsValues {
     accentColor: string;
     footerText: string;
     chatEnabled: boolean;
+    maxMemory: number;
+    maxCpu: number;
+    maxDisk: number;
+    storeEnabled: boolean;
 }
 
 export interface MailSettingsValues {
@@ -102,6 +106,10 @@ export const updateAdminGeneralSettingsInput = (
             accent_color: values.accentColor,
             footer_text: values.footerText,
             chat_enabled: values.chatEnabled ? 'true' : 'false',
+            max_memory: values.maxMemory,
+            max_cpu: values.maxCpu,
+            max_disk: values.maxDisk,
+            store_enabled: values.storeEnabled ? 'true' : 'false',
         },
     } as AdminGeneralSettingsBody,
 });
