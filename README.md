@@ -42,32 +42,43 @@ buttons and server-management workflows.
 
 ### One-command installer (recommended)
 
-On a fresh Ubuntu 22.04/24.04/26.04 or Debian 12/13 VPS, log in as root and run:
+On a fresh Ubuntu 22.04/24.04/26.04, Debian 12/13, Rocky Linux 8/9/10, or AlmaLinux 8/9/10 VPS,
+log in as root and run:
 
 ```bash
 bash <(curl -s https://raw.githubusercontent.com/barz-dev/barztyl/main/install.sh)
 ```
 
-The interactive menu lets you choose:
+The menu follows the full community Pterodactyl installer flow:
 
 ```text
-[0] Install Barztyl Panel
-[1] Install Wings
-[2] Install Panel + Wings di VPS yang sama
-[3] Update Barztyl Panel
-[4] Buat user/admin baru
-[5] Uninstall Panel/Wings
-[6] Keluar
+* What would you like to do?
+* [0] Install the panel
+* [1] Install Wings
+* [2] Install both [0] and [1] on the same machine (wings script runs after panel)
+* [3] Uninstall panel or wings
+
+* [4] Install panel with canary version of the script (the versions that lives in master, may be broken!)
+* [5] Install Wings with canary version of the script (the versions that lives in master, may be broken!)
+* [6] Install both [4] and [5] on the same machine (wings script runs after panel)
+* [7] Uninstall panel or wings with canary version of the script (the versions that lives in master, may be broken!)
+* Input 0-7:
 ```
 
-For a single VPS, choose **[2]**, then enter your panel domain, Let's Encrypt email, and admin
-email/username/password. The installer sets up PHP 8.3, MariaDB, Redis, Nginx, Node.js 22,
-Composer, the Barztyl frontend build, database migrations, queue worker, scheduler, firewall,
-optional Let's Encrypt SSL, Docker, and the Wings binary/service.
+For a single VPS, choose **[2]**. The installer asks for database name/user/password, timezone,
+email, initial admin account, panel FQDN, firewall, Let's Encrypt or assumed SSL, and telemetry,
+then shows a summary before installing. It sets up PHP 8.3, MariaDB, Redis/Valkey, Nginx,
+Node.js 22, Composer, the Barztyl frontend build, database migrations, queue worker, scheduler,
+firewall, and optional Let's Encrypt SSL.
 
-After Wings is installed, create a Location and Node in the panel, then copy the generated
-`/etc/pterodactyl/config.yml` configuration or run the panel's auto-deploy command on the node and
-start Wings with `systemctl start wings`.
+The Wings flow asks about firewall, optional database-host user/external MySQL access, and optional
+Let's Encrypt, then installs Docker, the latest Wings binary, and the systemd service. After that,
+create a Location and Node in the panel, copy the generated `/etc/pterodactyl/config.yml`
+configuration or run the panel's auto-deploy command on the node, and start Wings with
+`systemctl start wings`.
+
+Stable options install from the `main` branch. Canary options re-run the installer from the
+`canary` branch and install Barztyl from that branch.
 
 ### Manual installation
 

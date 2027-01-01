@@ -1,359 +1,977 @@
 #!/usr/bin/env bash
 set -Eeuo pipefail
 
-# Barztyl interactive installer
-# Inspired by the familiar menu flow of community Pterodactyl installers,
-# written specifically for https://github.com/barz-dev/barztyl
+# Barztyl installer: full menu-driven Panel + Wings installer.
+# Behaviour follows the familiar community Pterodactyl installer flow,
+# adapted for Barztyl (Pterodactyl Panel v2 fork) and Wings.
 
-REPO_URL="https://github.com/barz-dev/barztyl.git"
-PANEL_DIR="/var/www/barztyl"
-PHP_VERSION="8.3"
-NODE_MAJOR="22"
-LOG_FILE="/var/log/barztyl-installer.log"
-
-if [[ ${EUID:-$(id -u)} -ne 0 ]]; then
-  echo "Jalankan sebagai root: sudo -i lalu ulangi command-nya." >&2
-  exit 1
+CHANNEL="${BARZTYL_INSTALLER_CHANNEL:-stable}"
+if [[ "$CHANNEL" == "canary" ]]; then
+  BRANCH="canary"
+  SCRIPT_RELEASE="canary"
+else
+  CHANNEL="stable"
+  BRANCH="main"
+  SCRIPT_RELEASE="stable"
 fi
 
-mkdir -p "$(dirname "$LOG_FILE")"
-exec > >(tee -a "$LOG_FILE") 2>&1
+REPO_URL="https://github.com/barz-dev/barztyl.git"
+RAW_BASE="https://raw.githubusercontent.com/barz-dev/barztyl"
+PANEL_DIR="/var/www/barztyl"
+LOG_PATH="/var/log/barztyl-installer.log"
+PHP_VERSION="8.3"
+NODE_MAJOR="22"
 
-banner() {
-  clear 2>/dev/null || true
-  cat <<'EOF'
- ____              _        _
-| __ )  __ _ _ __ | |_ ____| |_
-|  _ \ / _` | '__|| __|_  /| __|
-| |_) | (_| | |   | |_ / / | |_
-|____/ \__,_|_|    \__/___| \__|
+COLOR_YELLOW=$'\033[1;33m'
+COLOR_GREEN=$'\033[0;32m'
+COLOR_RED=$'\033[0;31m'
+COLOR_NC=$'\033[0m'
 
-        BARZTYL INSTALLER
-  Panel + Global Chat + Wings
-EOF
-}
+OS=""; OS_VER=""; OS_VER_MAJOR=""; OS_CODENAME=""; ARCH=""; CPU_ARCHITECTURE=""
+CACHE_SERVICE="redis-server"; PHP_BIN="/usr/bin/php8.3"; WEB_USER="www-data"
+PANEL_VERSION=""; WINGS_VERSION=""
 
-ask() {
-  local prompt="$1" default="${2:-}" value
-  if [[ -n "$default" ]]; then
-    read -r -p "$prompt [$default]: " value
-    echo "${value:-$default}"
-  else
-    read -r -p "$prompt: " value
-    echo "$value"
+# Panel answers
+FQDN=""; MYSQL_DB=""; MYSQL_USER=""; MYSQL_PASSWORD=""
+TIMEZONE=""; EMAIL=""; TELEMETRY="true"
+USER_EMAIL=""; USER_USERNAME=""; USER_FIRSTNAME=""; USER_LASTNAME=""; USER_PASSWORD=""
+ASSUME_SSL=false; CONFIGURE_LETSENCRYPT=false; CONFIGURE_FIREWALL=false
+PANEL_INSTALLED_IN_SESSION=false
+
+# Wings answers
+INSTALL_MARIADB=false; WINGS_FQDN=""; WINGS_EMAIL=""
+CONFIGURE_DBHOST=false; CONFIGURE_DB_FIREWALL=false
+MYSQL_DBHOST_HOST="127.0.0.1"; MYSQL_DBHOST_USER="pterodactyluser"; MYSQL_DBHOST_PASSWORD=""
+
+output() { printf '* %s\n' "$*"; }
+success() { echo; output "${COLOR_GREEN}SUCCESS${COLOR_NC}: $*"; echo; }
+error() { echo; printf '* %sERROR%s: %s\n' "$COLOR_RED" "$COLOR_NC" "$*" >&2; echo; }
+warning() { echo; output "${COLOR_YELLOW}WARNING${COLOR_NC}: $*"; echo; }
+brake() { local n="${1:-62}" i; for ((i=0;i<n;i++)); do printf '#'; done; echo; }
+is_yes() { [[ "${1:-}" =~ ^[Yy]([Ee][Ss])?$ ]]; }
+hyperlink() { printf '\e]8;;%s\a%s\e]8;;\a' "$1" "$1"; }
+
+require_root() {
+  if [[ ${EUID:-$(id -u)} -ne 0 ]]; then
+    error "This script must be executed with root privileges."
+    exit 1
   fi
-}
-
-ask_secret() {
-  local prompt="$1" value
-  read -r -s -p "$prompt: " value
-  echo >&2
-  echo "$value"
-}
-
-confirm() {
-  local prompt="$1" default="${2:-y}" answer
-  read -r -p "$prompt [${default}]: " answer
-  answer="${answer:-$default}"
-  [[ "$answer" =~ ^([yY]|[yY][eE][sS])$ ]]
-}
-
-random_password() {
-  openssl rand -base64 24 | tr -d '\n' | tr '/+' 'Aa' | cut -c1-24
+  if [[ -z "${HOME:-}" ]]; then
+    error "HOME must be set before running this script."
+    exit 1
+  fi
+  if ! command -v curl >/dev/null 2>&1; then
+    echo "* curl is required in order for this script to work."
+    echo "* install using apt (Debian and derivatives) or yum/dnf (Rocky/AlmaLinux)"
+    exit 1
+  fi
+  mkdir -p "$(dirname "$LOG_PATH")"
+  touch "$LOG_PATH"
 }
 
 detect_os() {
-  if [[ ! -r /etc/os-release ]]; then
-    echo "OS tidak terdeteksi. Installer ini untuk Ubuntu/Debian." >&2
+  if [[ -r /etc/os-release ]]; then
+    # shellcheck disable=SC1091
+    . /etc/os-release
+    OS="${ID,,}"; OS_VER="${VERSION_ID:-}"; OS_CODENAME="${VERSION_CODENAME:-}"
+  else
+    error "Unsupported OS"
     exit 1
   fi
-  # shellcheck disable=SC1091
-  . /etc/os-release
-  OS_ID="${ID:-}"
-  OS_VERSION="${VERSION_ID:-}"
-  OS_CODENAME="${VERSION_CODENAME:-}"
-  case "$OS_ID:$OS_VERSION" in
-    ubuntu:22.04|ubuntu:24.04|ubuntu:26.04|debian:12|debian:13) ;;
-    *)
-      echo "OS belum didukung otomatis: $OS_ID $OS_VERSION" >&2
-      echo "Pakai Ubuntu 22.04/24.04/26.04 atau Debian 12/13." >&2
-      exit 1
-      ;;
+  OS_VER_MAJOR="${OS_VER%%.*}"
+  CPU_ARCHITECTURE="$(uname -m)"
+  case "$CPU_ARCHITECTURE" in
+    x86_64) ARCH="amd64" ;;
+    arm64|aarch64) ARCH="arm64" ;;
+    *) error "Only x86_64 and arm64 are supported!"; exit 1 ;;
+  esac
+
+  local supported=false
+  case "$OS:$OS_VER_MAJOR" in
+    ubuntu:22|ubuntu:24|ubuntu:26|debian:12|debian:13|rocky:8|rocky:9|rocky:10|almalinux:8|almalinux:9|almalinux:10)
+      supported=true ;;
+  esac
+  if [[ "$supported" != true ]]; then
+    output "$OS $OS_VER is not supported"
+    error "Unsupported OS"
+    exit 1
+  fi
+
+  if [[ "$OS" == "rocky" || "$OS" == "almalinux" ]]; then
+    PHP_BIN="/usr/bin/php"
+    WEB_USER="nginx"
+    CACHE_SERVICE="redis"
+    [[ "$OS_VER_MAJOR" == "10" ]] && CACHE_SERVICE="valkey"
+  else
+    export DEBIAN_FRONTEND=noninteractive
+    PHP_BIN="/usr/bin/php${PHP_VERSION}"
+    WEB_USER="www-data"
+    CACHE_SERVICE="redis-server"
+  fi
+}
+
+latest_wings_version() {
+  if [[ -z "$WINGS_VERSION" ]]; then
+    WINGS_VERSION="$(curl -fsSL https://api.github.com/repos/pterodactyl/wings/releases/latest 2>/dev/null | sed -n 's/.*"tag_name"[[:space:]]*:[[:space:]]*"\([^"]*\)".*/\1/p' | head -n1 || true)"
+    [[ -n "$WINGS_VERSION" ]] || WINGS_VERSION="latest"
+  fi
+}
+
+panel_version() {
+  if [[ -z "$PANEL_VERSION" ]]; then
+    local sha
+    sha="$(git ls-remote "$REPO_URL" "refs/heads/$BRANCH" 2>/dev/null | awk '{print substr($1,1,7)}' || true)"
+    if [[ -n "$sha" ]]; then
+      PANEL_VERSION="Barztyl $BRANCH@$sha"
+    else
+      PANEL_VERSION="Barztyl $BRANCH"
+    fi
+  fi
+}
+
+welcome() {
+  local kind="${1:-}"
+  if [[ "$kind" == "panel" ]]; then
+    output "Retrieving Panel version information..."
+    panel_version
+  elif [[ "$kind" == "wings" ]]; then
+    output "Retrieving Wings release information..."
+    latest_wings_version
+  fi
+  brake 70
+  output "Barztyl panel installation script @ $SCRIPT_RELEASE"
+  output ""
+  output "Copyright (C) 2027, Barz Dev"
+  output "https://github.com/barz-dev/barztyl"
+  output ""
+  output "This script is not associated with the official Pterodactyl Project."
+  output ""
+  output "Running $OS version $OS_VER."
+  if [[ "$kind" == "panel" ]]; then
+    output "Selected barz-dev/barztyl is $PANEL_VERSION"
+  elif [[ "$kind" == "wings" ]]; then
+    output "Latest pterodactyl/wings is $WINGS_VERSION"
+  fi
+  brake 70
+}
+
+valid_email() {
+  [[ ${#1} -le 191 && "$1" =~ ^[A-Za-z0-9_+-]+(\.[A-Za-z0-9_+-]+)*@([A-Za-z0-9]([A-Za-z0-9-]{0,61}[A-Za-z0-9])?\.)+[A-Za-z]{2,63}$ ]]
+}
+is_ip() {
+  local a="$1" p
+  a="${a#[}"; a="${a%]}"
+  if [[ "$a" =~ ^([0-9]{1,3}\.){3}[0-9]{1,3}$ ]]; then
+    IFS=. read -r -a parts <<<"$a"
+    for p in "${parts[@]}"; do ((10#$p <= 255)) || return 1; done
+    return 0
+  fi
+  [[ "$a" == *:* && "$a" =~ ^[0-9a-fA-F:]+$ ]]
+}
+valid_hostname() {
+  if is_ip "$1"; then return 0; fi
+  [[ ${#1} -le 253 && ! "$1" =~ ^[0-9.]+$ && "$1" =~ ^([a-zA-Z0-9]([a-zA-Z0-9-]{0,61}[a-zA-Z0-9])?\.)*[a-zA-Z0-9]([a-zA-Z0-9-]{0,61}[a-zA-Z0-9])?\.?$ ]] || {
+    error "Enter a valid hostname or IP address."
+    return 1
+  }
+}
+valid_db_id() {
+  [[ "$1" =~ ^[a-zA-Z0-9_]+$ && ${#1} -le 64 ]] || {
+    error "Database names and usernames must contain only letters, numbers and underscores (maximum 64 characters)."
+    return 1
+  }
+}
+valid_username() {
+  [[ "$1" =~ ^[a-zA-Z0-9][a-zA-Z0-9_.-]+[a-zA-Z0-9]$ && ${#1} -le 191 ]] || {
+    error "Username must be 3-191 characters, start and end with a letter or number, and contain only letters, numbers, dashes, underscores and periods."
+    return 1
+  }
+}
+valid_name() {
+  [[ "$1" =~ [^[:space:]] && ! "$1" =~ [[:cntrl:]] && ${#1} -le 191 ]] || {
+    error "Name must be 1-191 characters without control characters."
+    return 1
+  }
+}
+valid_admin_password() {
+  [[ ${#1} -ge 8 && "$1" =~ [^[:space:]] && ! "$1" =~ [[:cntrl:]] ]] || {
+    error "Admin password must contain at least 8 characters and cannot be blank or contain control characters."
+    return 1
+  }
+}
+valid_db_password() {
+  [[ "$1" =~ [^[:space:]] && "$1" != *"'"* && "$1" != *'"'* && "$1" != *\\* && "$1" != *'$'* && ! "$1" =~ [[:cntrl:]] ]] || {
+    error "Panel database password cannot be blank or contain quotes, backslashes, dollar signs or control characters."
+    return 1
+  }
+}
+gen_passwd() {
+  local length="${1:-32}"
+  openssl rand -base64 96 | tr -dc 'A-Za-z0-9' | cut -c1-"$length"
+}
+
+required_input() {
+  local var="$1" prompt="$2" errmsg="${3:-}" default="${4:-}" result=""
+  while [[ -z "$result" ]]; do
+    printf '* %s' "$prompt"
+    read -r result
+    if [[ -z "$result" && -n "$default" ]]; then
+      result="$default"
+    elif [[ -z "$result" && -n "$errmsg" ]]; then
+      error "$errmsg"
+    fi
+  done
+  printf -v "$var" '%s' "$result"
+}
+email_input() {
+  local var="$1" prompt="$2" errmsg="$3" default="${4:-}" result=""
+  while ! valid_email "$result"; do
+    printf '* %s' "$prompt"
+    read -r result
+    [[ -z "$result" && -n "$default" ]] && result="$default"
+    valid_email "$result" || error "$errmsg"
+  done
+  printf -v "$var" '%s' "$result"
+}
+password_input() {
+  local var="$1" prompt="$2" errmsg="$3" default="${4:-}" result="" char
+  while [[ -z "$result" ]]; do
+    printf '* %s' "$prompt"
+    result=""
+    while IFS= read -r -s -n1 char; do
+      [[ -z "$char" ]] && { printf '\n'; break; }
+      if [[ "$char" == $'\x7f' ]]; then
+        if [[ -n "$result" ]]; then result="${result%?}"; printf '\b \b'; fi
+      else
+        result+="$char"; printf '*'
+      fi
+    done
+    [[ -z "$result" && -n "$default" ]] && result="$default"
+    [[ -z "$result" ]] && error "$errmsg"
+  done
+  printf -v "$var" '%s' "$result"
+}
+
+update_repos() {
+  case "$OS" in
+    ubuntu|debian) output "Updating package repositories..."; apt-get update -y ;;
+    rocky|almalinux) output "Skipping repository update (handled automatically on $OS)." ;;
+  esac
+}
+install_packages() {
+  case "$OS" in
+    ubuntu|debian) apt-get install -y "$@" ;;
+    rocky|almalinux) dnf install -y "$@" ;;
   esac
 }
 
-install_base() {
-  export DEBIAN_FRONTEND=noninteractive
-  apt-get update
-  apt-get install -y ca-certificates curl gnupg lsb-release software-properties-common \
-    git unzip tar openssl cron ufw
-}
-
-install_php_repo_if_needed() {
-  if apt-cache show "php${PHP_VERSION}" >/dev/null 2>&1; then
-    return
-  fi
-  if [[ "$OS_ID" == "ubuntu" ]]; then
-    add-apt-repository -y ppa:ondrej/php
+ask_firewall() {
+  local var="$1" answer=""
+  if [[ "$OS" == "ubuntu" || "$OS" == "debian" ]]; then
+    printf '* Do you want to automatically configure UFW (firewall)? (y/N): '
   else
-    curl -fsSL https://packages.sury.org/php/apt.gpg | gpg --dearmor -o /usr/share/keyrings/sury-php.gpg
-    echo "deb [signed-by=/usr/share/keyrings/sury-php.gpg] https://packages.sury.org/php/ ${OS_CODENAME} main" \
-      > /etc/apt/sources.list.d/sury-php.list
+    printf '* Do you want to automatically configure firewall-cmd (firewall)? (y/N): '
   fi
-  apt-get update
+  read -r answer
+  if is_yes "$answer"; then printf -v "$var" '%s' true; else printf -v "$var" '%s' false; fi
 }
-
-install_node() {
-  if command -v node >/dev/null 2>&1 && [[ "$(node -v | sed 's/v\([0-9]*\).*/\1/')" -ge 22 ]]; then
-    return
-  fi
-  curl -fsSL "https://deb.nodesource.com/setup_${NODE_MAJOR}.x" | bash -
-  apt-get install -y nodejs
-}
-
-install_composer() {
-  if command -v composer >/dev/null 2>&1; then
-    return
-  fi
-  curl -fsSL https://getcomposer.org/installer -o /tmp/composer-setup.php
-  php /tmp/composer-setup.php --install-dir=/usr/local/bin --filename=composer
-  rm -f /tmp/composer-setup.php
-}
-
-set_env() {
-  local key="$1" value="$2" file="$PANEL_DIR/.env"
-  value=${value//\\/\\\\}
-  value=${value//&/\\&}
-  value=${value//|/\\|}
-  if grep -q "^${key}=" "$file"; then
-    sed -i "s|^${key}=.*|${key}=${value}|" "$file"
+install_firewall() {
+  if [[ "$OS" == "ubuntu" || "$OS" == "debian" ]]; then
+    output ""; output "Installing Uncomplicated Firewall (UFW)"
+    command -v ufw >/dev/null 2>&1 || { update_repos; install_packages ufw; }
+    ufw --force enable
+    success "Enabled Uncomplicated Firewall (UFW)"
   else
-    echo "${key}=${value}" >> "$file"
+    output ""; output "Installing FirewallD"
+    command -v firewall-cmd >/dev/null 2>&1 || install_packages firewalld
+    systemctl enable --now firewalld >/dev/null
+    success "Enabled FirewallD"
   fi
 }
-
-configure_firewall_panel() {
-  if confirm "Aktifkan/atur UFW firewall?" y; then
-    ufw allow OpenSSH || true
-    ufw allow 80/tcp || true
-    ufw allow 443/tcp || true
-    ufw --force enable || true
-  fi
+firewall_allow() {
+  local port
+  for port in "$@"; do
+    if [[ "$OS" == "ubuntu" || "$OS" == "debian" ]]; then
+      ufw allow "$port"
+    else
+      firewall-cmd --zone=public --add-port="${port}/tcp" --permanent
+    fi
+  done
+  if [[ "$OS" == "ubuntu" || "$OS" == "debian" ]]; then ufw --force reload; else firewall-cmd --reload -q; fi
 }
-
-configure_firewall_wings() {
-  if confirm "Buka port Wings 8080 dan SFTP 2022 di UFW?" y; then
-    ufw allow OpenSSH || true
-    ufw allow 8080/tcp || true
-    ufw allow 2022/tcp || true
-    ufw --force enable || true
+ask_letsencrypt() {
+  if [[ "$CONFIGURE_FIREWALL" == false ]]; then
+    warning "Let's Encrypt requires port 80/443 to be opened! You have opted out of the automatic firewall configuration; use this at your own risk (if port 80/443 is closed, the script will fail)!"
   fi
+  printf '* Do you want to automatically configure HTTPS using Let'\''s Encrypt? (y/N): '
+  local answer; read -r answer
+  if is_yes "$answer"; then CONFIGURE_LETSENCRYPT=true; else CONFIGURE_LETSENCRYPT=false; fi
 }
-
-install_panel() {
-  detect_os
-  banner
-  echo "=== Install Barztyl Panel ==="
-  echo
-
-  local domain use_ssl email admin_email admin_username admin_password timezone
-  domain="$(ask "Domain panel, contoh panel.domainkamu.com")"
-  [[ -n "$domain" ]] || { echo "Domain wajib diisi."; exit 1; }
-  domain="${domain#http://}"; domain="${domain#https://}"; domain="${domain%%/*}"
-
-  if confirm "Pakai HTTPS Let's Encrypt? Domain harus sudah pointing ke VPS ini" y; then
-    use_ssl=1
-    email="$(ask "Email untuk Let's Encrypt")"
+verify_fqdn() {
+  local host="$1" resolved public_ip answer
+  host="${host#[}"; host="${host%]}"
+  resolved="$(getent ahosts "$host" 2>/dev/null | awk '{print $1}' | sort -u | tr '\n' ' ' || true)"
+  public_ip="$(curl -fsSL --max-time 5 https://api.ipify.org 2>/dev/null || true)"
+  output "Verifying FQDN $host..."
+  [[ -n "$resolved" ]] && output "DNS resolves to: $resolved"
+  [[ -n "$public_ip" ]] && output "This server public IP appears to be: $public_ip"
+  if [[ -z "$resolved" || ( -n "$public_ip" && " $resolved " != *" $public_ip "* ) ]]; then
+    warning "FQDN does not appear to resolve to this server yet. Let's Encrypt may fail."
+    printf '* Continue anyway? (y/N): '
+    read -r answer
+    is_yes "$answer"
   else
-    use_ssl=0
-    email=""
+    success "FQDN verified."
   fi
+}
 
-  admin_email="$(ask "Email admin/owner")"
-  admin_username="$(ask "Username admin/owner" "admin")"
-  admin_password="$(ask_secret "Password admin (kosongkan = dibuat otomatis)")"
-  if [[ -z "$admin_password" ]]; then
-    admin_password="$(random_password)"
+check_arch_panel() {
+  if [[ "$ARCH" != "amd64" ]]; then
+    warning "Detected CPU architecture $CPU_ARCHITECTURE"
+    warning "Using any other architecture than 64 bit (x86_64) will cause problems."
+    printf '* Are you sure you want to proceed? (y/N): '
+    local answer; read -r answer
+    is_yes "$answer" || { error "Installation aborted!"; exit 1; }
   fi
-  timezone="$(ask "Timezone" "Asia/Jakarta")"
+}
+check_virt() {
+  output "Installing virt-what..."
+  update_repos
+  install_packages virt-what
+  local virt
+  virt="$(virt-what 2>/dev/null || true)"
+  case "$virt" in
+    *openvz*|*lxc*)
+      warning "Unsupported type of virtualization detected. Please consult with your hosting provider whether your server can run Docker or not. Proceed at your own risk."
+      printf '* Are you sure you want to proceed? (y/N): '
+      local answer; read -r answer
+      is_yes "$answer" || { error "Installation aborted!"; exit 1; }
+      ;;
+    *) [[ -n "$virt" ]] && warning "Virtualization: $virt detected." ;;
+  esac
+  success "System is compatible with docker"
+}
 
-  if [[ -e "$PANEL_DIR/.env" ]]; then
-    echo "Barztyl sepertinya sudah terinstall di $PANEL_DIR."
-    echo "Pakai menu [3] Update saja, atau backup lalu hapus folder itu manual."
+mariadb_cmd() {
+  if command -v mariadb >/dev/null 2>&1; then command mariadb "$@"; else command mysql "$@"; fi
+}
+check_db_connection() {
+  mariadb_cmd -u root -e "SELECT 1;" >/dev/null || {
+    error "Cannot connect to MariaDB as root. Configure root access in $HOME/.my.cnf before running the installer."
+    return 1
+  }
+}
+create_db_user() {
+  local user="$1" pass="$2" host="${3:-127.0.0.1}"
+  pass="${pass//\'/\'\'}"
+  output "Creating database user $user..."
+  mariadb_cmd -u root -e "SET SESSION sql_mode = 'NO_BACKSLASH_ESCAPES'; CREATE USER IF NOT EXISTS '$user'@'$host' IDENTIFIED BY '$pass'; ALTER USER '$user'@'$host' IDENTIFIED BY '$pass'; FLUSH PRIVILEGES;"
+  output "Database user $user created"
+}
+grant_privileges() {
+  local db="$1" user="$2" host="${3:-127.0.0.1}" ident="\`$db\`"
+  [[ "$db" == "*" ]] && ident="*"
+  output "Granting all privileges on $db to $user..."
+  mariadb_cmd -u root -e "GRANT ALL PRIVILEGES ON $ident.* TO '$user'@'$host' WITH GRANT OPTION; FLUSH PRIVILEGES;"
+  output "Privileges granted"
+}
+create_database() {
+  local db="$1" user="$2" host="${3:-127.0.0.1}"
+  output "Creating database $db..."
+  mariadb_cmd -u root -e "CREATE DATABASE IF NOT EXISTS \`$db\`;"
+  grant_privileges "$db" "$user" "$host"
+  output "Database $db created"
+}
+
+# ---------------- Panel UI ----------------
+ask_assume_ssl() {
+  output "Let's Encrypt is not going to be automatically configured by this script (user opted out)."
+  output "You can assume SSL to use an nginx HTTPS configuration with your own certificate."
+  output "Place your certificate at /etc/ssl/$FQDN.pem and its private key at /etc/ssl/$FQDN.key before starting nginx."
+  output "After installation, run nginx -t && systemctl restart nginx once both certificate files are in place."
+  printf '* Assume SSL or not? (y/N): '
+  local answer; read -r answer
+  if is_yes "$answer"; then ASSUME_SSL=true; else ASSUME_SSL=false; fi
+}
+ask_telemetry() {
+  output "Pterodactyl Panel collects anonymous telemetry data to help steer the development."
+  output "More Info: https://docs.pterodactyl.io/v2/panel/additional-configuration#telemetry"
+  printf '* Enable sending anonymous telemetry data? (yes/no) [yes]: '
+  local answer; read -r answer
+  if [[ -z "$answer" ]] || is_yes "$answer"; then TELEMETRY=true; else TELEMETRY=false; fi
+}
+panel_summary() {
+  brake 62
+  output "Barztyl panel $PANEL_VERSION with nginx on $OS"
+  output "Database name: $MYSQL_DB"
+  output "Database user: $MYSQL_USER"
+  output "Database password: (censored)"
+  output "Timezone: $TIMEZONE"
+  output "Email: $EMAIL"
+  output "User email: $USER_EMAIL"
+  output "Username: $USER_USERNAME"
+  output "First name: $USER_FIRSTNAME"
+  output "Last name: $USER_LASTNAME"
+  output "User password: (censored)"
+  output "Hostname/FQDN: $FQDN"
+  output "Configure Firewall? $CONFIGURE_FIREWALL"
+  output "Configure Let's Encrypt? $CONFIGURE_LETSENCRYPT"
+  output "Assume SSL? $ASSUME_SSL"
+  output "Telemetry: $TELEMETRY"
+  brake 62
+}
+panel_goodbye() {
+  brake 62
+  output "Panel installation completed"
+  output ""
+  if [[ "$ASSUME_SSL" == true && "$CONFIGURE_LETSENCRYPT" == false ]]; then
+    output "You have opted in to use SSL, but not via Let's Encrypt automatically. Your panel will not work until SSL has been configured."
+    output "Place your certificate at /etc/ssl/$FQDN.pem and its private key at /etc/ssl/$FQDN.key, then run nginx -t && systemctl restart nginx."
+  else
+    output "Your panel should be accessible from $(hyperlink "$FQDN")"
+  fi
+  output ""
+  output "Installation is using nginx on $OS"
+  output "Thank you for using this script."
+  if [[ "$CONFIGURE_FIREWALL" == false ]]; then
+    echo -e "* ${COLOR_RED}Note${COLOR_NC}: If you haven't configured the firewall: 80/443 (HTTP/HTTPS) is required to be open!"
+  fi
+  brake 62
+}
+panel_ui() {
+  if [[ -d "$PANEL_DIR" ]]; then
+    error "An existing Panel installation was detected. This script only supports fresh installations."
+    output "You can remove existing installations by running the uninstall script."
     exit 1
   fi
+  welcome panel
+  check_arch_panel
 
-  install_base
-  install_php_repo_if_needed
-  apt-get install -y nginx mariadb-server redis-server \
-    "php${PHP_VERSION}" "php${PHP_VERSION}-fpm" "php${PHP_VERSION}-cli" \
-    "php${PHP_VERSION}-mysql" "php${PHP_VERSION}-mbstring" "php${PHP_VERSION}-xml" \
-    "php${PHP_VERSION}-curl" "php${PHP_VERSION}-zip" "php${PHP_VERSION}-bcmath" \
-    "php${PHP_VERSION}-gd" "php${PHP_VERSION}-intl" "php${PHP_VERSION}-redis"
-  install_node
-  install_composer
+  output "Database configuration."
+  output ""
+  output "This will be the credentials used for communication between the MySQL"
+  output "database and the panel. You do not need to create the database"
+  output "before running this script, the script will do that for you."
+  output ""
+  while true; do required_input MYSQL_DB "Database name (panel): " "" "panel"; valid_db_id "$MYSQL_DB" && break; done
+  while true; do required_input MYSQL_USER "Database username (pterodactyl): " "" "pterodactyl"; valid_db_id "$MYSQL_USER" && break; done
+  local rand_pw; rand_pw="$(gen_passwd 64)"
+  while true; do
+    password_input MYSQL_PASSWORD "Password (press enter to use randomly generated password): " "MySQL password cannot be empty" "$rand_pw"
+    valid_db_password "$MYSQL_PASSWORD" && break
+  done
 
-  systemctl enable --now mariadb redis-server "php${PHP_VERSION}-fpm" nginx cron
+  output "List of valid timezones here $(hyperlink "https://www.php.net/manual/en/timezones.php")"
+  while [[ -z "$TIMEZONE" ]]; do
+    printf '* Select timezone [Europe/Stockholm]: '
+    local tz; read -r tz
+    tz="${tz:-Europe/Stockholm}"
+    if [[ "$tz" != *".."* && -f "/usr/share/zoneinfo/$tz" ]]; then
+      TIMEZONE="$tz"
+    else
+      error "Invalid timezone. Try again."
+    fi
+  done
 
-  local db_name="barztyl" db_user="barztyl" db_password
-  db_password="$(random_password)"
-  mysql -u root <<SQL
-CREATE DATABASE IF NOT EXISTS \`${db_name}\`;
-CREATE USER IF NOT EXISTS '${db_user}'@'127.0.0.1' IDENTIFIED BY '${db_password}';
-ALTER USER '${db_user}'@'127.0.0.1' IDENTIFIED BY '${db_password}';
-GRANT ALL PRIVILEGES ON \`${db_name}\`.* TO '${db_user}'@'127.0.0.1';
-FLUSH PRIVILEGES;
-SQL
+  email_input EMAIL "Provide the email address that will be used to configure Let's Encrypt and Barztyl: " "Email cannot be empty or invalid"
+  email_input USER_EMAIL "Email address for the initial admin account [$EMAIL]: " "Email cannot be empty or invalid" "$EMAIL"
+  while true; do required_input USER_USERNAME "Username for the initial admin account: " "Username cannot be empty"; valid_username "$USER_USERNAME" && break; done
+  while true; do required_input USER_FIRSTNAME "First name for the initial admin account: " "Name cannot be empty"; valid_name "$USER_FIRSTNAME" && break; done
+  while true; do required_input USER_LASTNAME "Last name for the initial admin account: " "Name cannot be empty"; valid_name "$USER_LASTNAME" && break; done
+  while true; do password_input USER_PASSWORD "Password for the initial admin account: " "Password cannot be empty"; valid_admin_password "$USER_PASSWORD" && break; done
 
-  mkdir -p /var/www
-  if [[ -d "$PANEL_DIR/.git" ]]; then
-    git -C "$PANEL_DIR" pull --ff-only
+  brake 72
+  while true; do
+    printf '* Set the FQDN of this panel (panel.example.com): '
+    read -r FQDN
+    valid_hostname "$FQDN" && break
+  done
+  FQDN="${FQDN%.}"
+  if [[ "$FQDN" == *:* && "$FQDN" != '['*']' ]]; then FQDN="[$FQDN]"; fi
+
+  local ssl_available=false
+  if ! is_ip "$FQDN" && [[ "$FQDN" != "localhost" ]]; then
+    ssl_available=true
   else
-    git clone "$REPO_URL" "$PANEL_DIR"
+    warning "* Let's Encrypt will not be available for IP addresses."
+    output "To use Let's Encrypt, you must use a valid domain name."
   fi
-  cd "$PANEL_DIR"
-  cp .env.example .env
 
-  local app_url="http://${domain}"
-  [[ "$use_ssl" == "1" ]] && app_url="https://${domain}"
-  set_env APP_NAME '"Barztyl"'
-  set_env APP_ENV production
-  set_env APP_DEBUG false
-  set_env APP_URL "$app_url"
-  set_env APP_TIMEZONE "$timezone"
-  set_env DB_CONNECTION mysql
-  set_env DB_HOST 127.0.0.1
-  set_env DB_PORT 3306
-  set_env DB_DATABASE "$db_name"
-  set_env DB_USERNAME "$db_user"
-  set_env DB_PASSWORD "$db_password"
-  set_env CACHE_DRIVER redis
-  set_env QUEUE_CONNECTION redis
-  set_env SESSION_DRIVER redis
-  set_env REDIS_HOST 127.0.0.1
-  set_env REDIS_PORT 6379
-  set_env MAIL_FROM_NAME '"Barztyl Panel"'
-
-  composer install --no-dev --optimize-autoloader --no-interaction
-  npm ci
-  npm run build
-  php artisan key:generate --force
-  php artisan migrate --seed --force
-  php artisan p:user:make \
-    --email="$admin_email" \
-    --username="$admin_username" \
-    --name-first="Barztyl" \
-    --name-last="Owner" \
-    --password="$admin_password" \
-    --admin=1
-  php artisan config:cache
-  php artisan route:cache || true
-  php artisan view:cache || true
-
-  chown -R www-data:www-data "$PANEL_DIR"
-  chmod -R 775 "$PANEL_DIR/storage" "$PANEL_DIR/bootstrap/cache"
-
-  cat > /etc/nginx/sites-available/barztyl <<EOF
-server {
-    listen 80;
-    server_name ${domain};
-    root ${PANEL_DIR}/public;
-    index index.php;
-    charset utf-8;
-    client_max_body_size 100m;
-
-    location / {
-        try_files \$uri \$uri/ /index.php?\$query_string;
-    }
-
-    location ~ \.php\$ {
-        include snippets/fastcgi-php.conf;
-        fastcgi_pass unix:/run/php/php${PHP_VERSION}-fpm.sock;
-        fastcgi_param SCRIPT_FILENAME \$document_root\$fastcgi_script_name;
-        include fastcgi_params;
-    }
-
-    location ~ /\.(?!well-known).* {
-        deny all;
-    }
+  ask_firewall CONFIGURE_FIREWALL
+  if [[ "$ssl_available" == true ]]; then
+    ask_letsencrypt
+    [[ "$CONFIGURE_LETSENCRYPT" == false ]] && ask_assume_ssl
+  fi
+  if [[ "$CONFIGURE_LETSENCRYPT" == true || "$ASSUME_SSL" == true ]]; then
+    verify_fqdn "$FQDN" || { error "Installation aborted."; exit 1; }
+  fi
+  ask_telemetry
+  panel_summary
+  printf '\n* Initial configuration completed. Continue with installation? (y/N): '
+  local confirm; read -r confirm
+  if is_yes "$confirm"; then
+    panel_install
+    PANEL_INSTALLED_IN_SESSION=true
+    panel_goodbye
+  else
+    error "Installation aborted."
+    exit 1
+  fi
 }
-EOF
-  ln -sfn /etc/nginx/sites-available/barztyl /etc/nginx/sites-enabled/barztyl
-  rm -f /etc/nginx/sites-enabled/default
-  nginx -t
-  systemctl restart nginx "php${PHP_VERSION}-fpm"
 
+# ---------------- Panel installer ----------------
+ubuntu_php_repo() {
+  install_packages software-properties-common apt-transport-https ca-certificates gnupg
+  add-apt-repository universe -y || true
+  if [[ "$OS_VER_MAJOR" == "22" ]]; then
+    LC_ALL=C.UTF-8 add-apt-repository -y ppa:ondrej/php
+  elif [[ "$OS_VER_MAJOR" == "26" ]]; then
+    debian_php_repo
+  fi
+}
+debian_php_repo() {
+  install_packages dirmngr ca-certificates apt-transport-https lsb-release gnupg
+  mkdir -p /etc/apt/keyrings
+  curl -fsSL https://packages.sury.org/php/apt.gpg | gpg --dearmor --yes -o /etc/apt/keyrings/php.gpg
+  echo "deb [signed-by=/etc/apt/keyrings/php.gpg] https://packages.sury.org/php/ $(lsb_release -sc) main" > /etc/apt/sources.list.d/php.list
+}
+el_php_repo() {
+  install_packages policycoreutils selinux-policy selinux-policy-targeted epel-release
+  if [[ "$OS_VER_MAJOR" != "10" ]]; then
+    install_packages "https://rpms.remirepo.net/enterprise/remi-release-${OS_VER_MAJOR}.rpm"
+    dnf module enable -y php:remi-8.3
+    if ! command -v mariadbd >/dev/null 2>&1; then dnf module enable -y mariadb:10.11; fi
+  fi
+}
+panel_dependencies() {
+  output "Installing dependencies for $OS $OS_VER..."
+  update_repos
+  if [[ "$CONFIGURE_FIREWALL" == true ]]; then
+    install_firewall
+    output "Opening ports: 22 (SSH), 80 (HTTP) and 443 (HTTPS)"
+    firewall_allow 22 80 443
+    success "Firewall ports opened!"
+  fi
+
+  if [[ "$OS" == "ubuntu" || "$OS" == "debian" ]]; then
+    if [[ "$OS" == "ubuntu" ]]; then
+      ubuntu_php_repo
+      if [[ "$OS_VER_MAJOR" == "22" ]] && ! command -v mariadbd >/dev/null 2>&1; then
+        curl -fsSL https://downloads.mariadb.com/MariaDB/mariadb_repo_setup | bash -s -- --mariadb-server-version=mariadb-10.11 --skip-maxscale --skip-tools
+      fi
+    else
+      debian_php_repo
+    fi
+    update_repos
+    install_packages \
+      "php${PHP_VERSION}" "php${PHP_VERSION}-cli" "php${PHP_VERSION}-common" "php${PHP_VERSION}-gd" \
+      "php${PHP_VERSION}-mysql" "php${PHP_VERSION}-mbstring" "php${PHP_VERSION}-bcmath" "php${PHP_VERSION}-xml" \
+      "php${PHP_VERSION}-fpm" "php${PHP_VERSION}-curl" "php${PHP_VERSION}-zip" "php${PHP_VERSION}-intl" \
+      mariadb-common mariadb-server mariadb-client nginx redis-server zip unzip tar git cron
+    [[ "$CONFIGURE_LETSENCRYPT" == true ]] && install_packages certbot python3-certbot-nginx
+    curl -fsSL https://deb.nodesource.com/setup_22.x | bash -
+    install_packages nodejs
+    systemctl enable --now "$CACHE_SERVICE" "php${PHP_VERSION}-fpm" nginx mariadb cron
+  else
+    el_php_repo
+    install_packages \
+      php php-common php-fpm php-cli php-mysqlnd php-gd php-mbstring php-pdo php-zip \
+      php-bcmath php-xml php-opcache php-process php-sodium php-intl \
+      mariadb mariadb-server nginx "$CACHE_SERVICE" zip unzip tar git cronie
+    [[ "$CONFIGURE_LETSENCRYPT" == true ]] && install_packages certbot python3-certbot-nginx
+    setsebool -P httpd_can_network_connect 1 || true
+    setsebool -P httpd_execmem 1 || true
+    setsebool -P httpd_unified 1 || true
+    cat > /etc/php-fpm.d/www-barztyl.conf <<'EOF'
+[barztyl]
+user = nginx
+group = nginx
+listen = /var/run/php-fpm/barztyl.sock
+listen.owner = nginx
+listen.group = nginx
+listen.mode = 0660
+pm = dynamic
+pm.max_children = 25
+pm.start_servers = 5
+pm.min_spare_servers = 5
+pm.max_spare_servers = 10
+chdir = /
+EOF
+    curl -fsSL https://rpm.nodesource.com/setup_22.x | bash -
+    install_packages nodejs
+    systemctl enable --now "$CACHE_SERVICE" php-fpm nginx mariadb crond
+  fi
+  success "Dependencies installed!"
+}
+install_composer() {
+  output "Installing composer.."
+  curl -fsSL https://getcomposer.org/installer | "$PHP_BIN" -- --2 --install-dir=/usr/local/bin --filename=composer
+  success "Composer installed!"
+}
+download_panel() {
+  output "Downloading Barztyl panel files .. "
+  mkdir -p /var/www
+  git clone --branch "$BRANCH" --depth 1 "$REPO_URL" "$PANEL_DIR"
+  cd "$PANEL_DIR"
+  chmod -R 755 storage bootstrap/cache
+  cp .env.example .env
+  success "Downloaded Barztyl panel files!"
+}
+panel_composer_deps() {
+  output "Installing composer dependencies.."
+  export COMPOSER_ALLOW_SUPERUSER=1
+  "$PHP_BIN" /usr/local/bin/composer install --no-dev --optimize-autoloader
+  "$PHP_BIN" /usr/local/bin/composer check-platform-reqs --no-dev
+  success "Installed composer dependencies!"
+  output "Building Barztyl frontend.."
+  npm ci --include=dev
+  npm run build
+  success "Built Panel frontend!"
+}
+configure_panel() {
+  output "Configuring environment.."
+  local app_url="http://$FQDN"
+  [[ "$ASSUME_SSL" == true || "$CONFIGURE_LETSENCRYPT" == true ]] && app_url="https://$FQDN"
+  "$PHP_BIN" artisan key:generate --force
+  "$PHP_BIN" artisan p:environment:setup \
+    --author="$EMAIL" --url="$app_url" --timezone="$TIMEZONE" \
+    --cache="redis" --session="redis" --queue="redis" \
+    --redis-host="localhost" --redis-pass="null" --redis-port="6379" \
+    --telemetry="$TELEMETRY" --settings-ui=true
+  "$PHP_BIN" artisan p:environment:database \
+    --host="127.0.0.1" --port="3306" --database="$MYSQL_DB" \
+    --username="$MYSQL_USER" --password="$MYSQL_PASSWORD"
+  "$PHP_BIN" artisan migrate --seed --force
+  "$PHP_BIN" artisan p:user:make \
+    --email="$USER_EMAIL" --username="$USER_USERNAME" \
+    --name-first="$USER_FIRSTNAME" --name-last="$USER_LASTNAME" \
+    --password="$USER_PASSWORD" --admin=1
+  success "Configured environment!"
+}
+panel_permissions() {
+  chown -R "$WEB_USER:$WEB_USER" "$PANEL_DIR"
+  chmod -R 775 "$PANEL_DIR/storage" "$PANEL_DIR/bootstrap/cache"
+}
+panel_cron() {
+  output "Installing cronjob.. "
+  local line="* * * * * $PHP_BIN $PANEL_DIR/artisan schedule:run >> /dev/null 2>&1"
+  { crontab -l 2>/dev/null | grep -vF "$PANEL_DIR/artisan schedule:run" || true; echo "$line"; } | crontab -
+  if [[ "$OS" == "ubuntu" || "$OS" == "debian" ]]; then systemctl enable --now cron; else systemctl enable --now crond; fi
+  success "Cronjob installed!"
+}
+panel_queue() {
+  output "Installing queue service.."
   cat > /etc/systemd/system/barztyl-queue.service <<EOF
 [Unit]
 Description=Barztyl Queue Worker
-After=network.target redis-server.service mariadb.service
+After=${CACHE_SERVICE}.service
+Requires=${CACHE_SERVICE}.service
 
 [Service]
-User=www-data
-Group=www-data
+User=${WEB_USER}
+Group=${WEB_USER}
 Restart=always
-ExecStart=/usr/bin/php ${PANEL_DIR}/artisan queue:work --queue=high,standard,low,default --sleep=3 --tries=3 --timeout=60
+ExecStart=${PHP_BIN} ${PANEL_DIR}/artisan queue:work --queue=high,standard,low,default --sleep=3 --tries=3 --timeout=60
 
 [Install]
 WantedBy=multi-user.target
 EOF
   systemctl daemon-reload
   systemctl enable --now barztyl-queue
+  success "Installed queue service!"
+}
+configure_nginx() {
+  output "Configuring nginx .."
+  local socket config_dir enabled_dir config_file
+  if [[ "$OS" == "ubuntu" || "$OS" == "debian" ]]; then
+    socket="/run/php/php${PHP_VERSION}-fpm.sock"
+    config_dir="/etc/nginx/sites-available"; enabled_dir="/etc/nginx/sites-enabled"
+    config_file="$config_dir/barztyl.conf"
+    rm -f "$enabled_dir/default"
+  else
+    socket="/var/run/php-fpm/barztyl.sock"
+    config_dir="/etc/nginx/conf.d"; enabled_dir="$config_dir"
+    config_file="$config_dir/barztyl.conf"
+  fi
 
-  local cron_line="* * * * * php ${PANEL_DIR}/artisan schedule:run >> /dev/null 2>&1"
-  (crontab -l 2>/dev/null | grep -v "${PANEL_DIR}/artisan schedule:run" || true; echo "$cron_line") | crontab -
-
-  configure_firewall_panel
-
-  if [[ "$use_ssl" == "1" ]]; then
-    apt-get install -y certbot python3-certbot-nginx
-    certbot --nginx -d "$domain" --non-interactive --agree-tos -m "$email" --redirect
+  if [[ "$ASSUME_SSL" == true && "$CONFIGURE_LETSENCRYPT" == false ]]; then
+    cat > "$config_file" <<EOF
+server {
+    listen 80;
+    server_name ${FQDN};
+    return 301 https://\$host\$request_uri;
+}
+server {
+    listen 443 ssl http2;
+    server_name ${FQDN};
+    root ${PANEL_DIR}/public;
+    index index.php;
+    charset utf-8;
+    client_max_body_size 100m;
+    ssl_certificate /etc/ssl/${FQDN}.pem;
+    ssl_certificate_key /etc/ssl/${FQDN}.key;
+    ssl_protocols TLSv1.2 TLSv1.3;
+    location / { try_files \$uri \$uri/ /index.php?\$query_string; }
+    location ^~ /assets/ { try_files \$uri =404; }
+    location ~ \.php\$ {
+        include snippets/fastcgi-php.conf;
+        fastcgi_pass unix:${socket};
+        fastcgi_param SCRIPT_FILENAME \$document_root\$fastcgi_script_name;
+        include fastcgi_params;
+    }
+    location ~ /\.(?!well-known).* { deny all; }
+}
+EOF
+  else
+    cat > "$config_file" <<EOF
+server {
+    listen 80;
+    server_name ${FQDN};
+    root ${PANEL_DIR}/public;
+    index index.php;
+    charset utf-8;
+    client_max_body_size 100m;
+    location / { try_files \$uri \$uri/ /index.php?\$query_string; }
+    location ^~ /assets/ { try_files \$uri =404; }
+    location ~ \.php\$ {
+        include snippets/fastcgi-php.conf;
+        fastcgi_pass unix:${socket};
+        fastcgi_param SCRIPT_FILENAME \$document_root\$fastcgi_script_name;
+        include fastcgi_params;
+    }
+    location ~ /\.(?!well-known).* { deny all; }
+}
+EOF
+  fi
+  if [[ "$OS" == "ubuntu" || "$OS" == "debian" ]]; then
+    ln -sfn "$config_file" "$enabled_dir/barztyl.conf"
+  fi
+  if [[ "$ASSUME_SSL" == false && "$CONFIGURE_LETSENCRYPT" == false ]]; then
+    nginx -t
     systemctl restart nginx
   fi
-
-  echo
-  echo "======================================"
-  echo "BARZTYL PANEL BERHASIL TERINSTALL"
-  echo "URL       : $app_url"
-  echo "Email     : $admin_email"
-  echo "Username  : $admin_username"
-  echo "Password  : $admin_password"
-  echo "Database  : $db_name / $db_user"
-  echo "DB Pass   : $db_password"
-  echo "Log       : $LOG_FILE"
-  echo "======================================"
-  echo "Simpan password di atas. Jangan share ke publik."
+  success "Nginx configured!"
+}
+panel_letsencrypt() {
+  local failed=false
+  output "Configuring Let's Encrypt..."
+  certbot --nginx --redirect --no-eff-email --email "$EMAIL" -d "$FQDN" || failed=true
+  if [[ ! -d "/etc/letsencrypt/live/$FQDN/" || "$failed" == true ]]; then
+    warning "The process of obtaining a Let's Encrypt certificate failed!"
+    printf '* Still assume SSL? (y/N): '
+    local answer; read -r answer
+    if is_yes "$answer"; then
+      ASSUME_SSL=true; CONFIGURE_LETSENCRYPT=false; configure_nginx
+    else
+      ASSUME_SSL=false; CONFIGURE_LETSENCRYPT=false
+      sed -i "s@^APP_URL=.*@APP_URL=http://$FQDN@" "$PANEL_DIR/.env"
+      cd "$PANEL_DIR"
+      "$PHP_BIN" artisan config:clear
+      "$PHP_BIN" artisan queue:restart || true
+      configure_nginx
+      nginx -t && systemctl restart nginx
+    fi
+  else
+    success "The process of obtaining a Let's Encrypt certificate succeeded!"
+  fi
+}
+panel_install() {
+  output "Starting installation.. this might take a while!"
+  panel_dependencies
+  check_db_connection
+  install_composer
+  download_panel
+  panel_composer_deps
+  create_db_user "$MYSQL_USER" "$MYSQL_PASSWORD"
+  create_database "$MYSQL_DB" "$MYSQL_USER"
+  configure_panel
+  panel_permissions
+  panel_cron
+  panel_queue
+  configure_nginx
+  [[ "$CONFIGURE_LETSENCRYPT" == true ]] && panel_letsencrypt
 }
 
-install_wings() {
-  detect_os
-  banner
-  echo "=== Install Wings ==="
-  echo "Wings adalah daemon yang menjalankan server/container."
-  echo "Setelah ini, buat Location + Node di panel, lalu copy config.yml dari tab Configuration."
-  echo
-  if ! confirm "Lanjut install Docker + Wings di mesin ini?" y; then
-    return
+# ---------------- Wings UI ----------------
+ask_dbhost() {
+  printf '* Do you want to automatically configure a user for database hosts? (y/N): '
+  local answer; read -r answer
+  if is_yes "$answer"; then
+    CONFIGURE_DBHOST=true
+    printf '* Do you want to configure MySQL to be accessed externally? (y/N): '
+    read -r answer
+    if is_yes "$answer"; then
+      while true; do
+        printf '* Enter the panel address (blank for any address): '
+        read -r MYSQL_DBHOST_HOST
+        [[ -z "$MYSQL_DBHOST_HOST" ]] && { MYSQL_DBHOST_HOST="%"; break; }
+        valid_hostname "$MYSQL_DBHOST_HOST" && break
+      done
+      MYSQL_DBHOST_HOST="${MYSQL_DBHOST_HOST#[}"; MYSQL_DBHOST_HOST="${MYSQL_DBHOST_HOST%]}"
+      if [[ "$CONFIGURE_FIREWALL" == true ]]; then
+        warning "Allow incoming traffic to port 3306 (MySQL) can potentially be a security risk, unless you know what you are doing!"
+        printf '* Would you like to allow incoming traffic to port 3306? (y/N): '
+        read -r answer
+        is_yes "$answer" && CONFIGURE_DB_FIREWALL=true
+      fi
+    fi
+  fi
+}
+wings_goodbye() {
+  echo; brake 70
+  output "Wings installation completed"
+  output ""
+  output "To continue, you need to configure Wings to run with your panel"
+  output "Please refer to the official guide, $(hyperlink "https://docs.pterodactyl.io/v2/wings/installing#configuring-wings")"
+  output ""
+  output "You can either copy the configuration file from the panel manually to /etc/pterodactyl/config.yml"
+  output "or, you can use the \"auto deploy\" button from the panel and simply paste the command in this terminal"
+  output ""
+  output "You can then start Wings manually to verify that it's working"
+  output ""
+  output "sudo wings"
+  output ""
+  output "Once you have verified that it is working, use CTRL+C and then start Wings as a service (runs in the background)"
+  output ""
+  output "systemctl start wings"
+  output ""
+  echo -e "* ${COLOR_RED}Note${COLOR_NC}: It is recommended to enable swap (for Docker, read more about it in official documentation)."
+  if [[ "$CONFIGURE_FIREWALL" == false ]]; then
+    echo -e "* ${COLOR_RED}Note${COLOR_NC}: If you haven't configured your firewall, ports 8080 and 2022 needs to be open."
+  fi
+  brake 70; echo
+}
+wings_ui() {
+  if [[ -d /etc/pterodactyl ]]; then
+    warning "The script has detected that you already have Pterodactyl wings on your system! You cannot run the script multiple times, it will fail!"
+    printf '* Are you sure you want to proceed? (y/N): '
+    local answer; read -r answer
+    is_yes "$answer" || { error "Installation aborted!"; exit 1; }
+  fi
+  welcome wings
+  check_virt
+  echo "* "
+  echo "* The installer will install Docker, required dependencies for Wings"
+  echo "* as well as Wings itself. But it's still required to create the node"
+  echo "* on the panel and then place the configuration file on the node manually after"
+  echo "* the installation has finished. Read more about this process on the"
+  echo "* official documentation: $(hyperlink "https://docs.pterodactyl.io/v2/wings/installing#configuring-wings")"
+  echo "* "
+  echo -e "* ${COLOR_RED}Note${COLOR_NC}: this script will not start Wings automatically (will install systemd service, not start it)."
+  echo -e "* ${COLOR_RED}Note${COLOR_NC}: this script will not enable swap (for docker)."
+  brake 42
+
+  if [[ "$PANEL_INSTALLED_IN_SESSION" == true ]]; then
+    WINGS_FQDN="$FQDN"; WINGS_EMAIL="$EMAIL"
+  else
+    ask_firewall CONFIGURE_FIREWALL
   fi
 
-  install_base
-  if ! command -v docker >/dev/null 2>&1; then
-    curl -fsSL https://get.docker.com/ | CHANNEL=stable bash
+  ask_dbhost
+  if [[ "$CONFIGURE_DBHOST" == true ]]; then
+    if command -v mariadb >/dev/null 2>&1 || command -v mysql >/dev/null 2>&1; then
+      INSTALL_MARIADB=false
+    else
+      INSTALL_MARIADB=true
+    fi
+    while true; do required_input MYSQL_DBHOST_USER "Database host username (pterodactyluser): " "" "pterodactyluser"; valid_db_id "$MYSQL_DBHOST_USER" && break; done
+    password_input MYSQL_DBHOST_PASSWORD "Database host password: " "Password cannot be empty"
   fi
+
+  if [[ "$PANEL_INSTALLED_IN_SESSION" == false ]]; then
+    warning "You cannot use Let's Encrypt with your hostname as an IP address! It must be a FQDN (e.g. node.example.org)."
+    ask_letsencrypt
+  fi
+
+  if [[ "$CONFIGURE_LETSENCRYPT" == true ]]; then
+    while [[ -z "$WINGS_FQDN" ]]; do
+      printf '* Set the FQDN to use for Let'\''s Encrypt (node.example.com): '
+      read -r WINGS_FQDN
+      if [[ -z "$WINGS_FQDN" ]]; then error "FQDN cannot be empty"; continue; fi
+      valid_hostname "$WINGS_FQDN" || { WINGS_FQDN=""; continue; }
+      if is_ip "$WINGS_FQDN" || [[ "$WINGS_FQDN" == "localhost" ]]; then
+        error "Let's Encrypt requires a public hostname, not an IP address or localhost."
+        WINGS_FQDN=""; continue
+      fi
+      WINGS_FQDN="${WINGS_FQDN%.}"
+      if ! verify_fqdn "$WINGS_FQDN"; then
+        printf '* Do you still want to automatically configure HTTPS using Let'\''s Encrypt? (y/N): '
+        local answer; read -r answer
+        if is_yes "$answer"; then WINGS_FQDN=""; else CONFIGURE_LETSENCRYPT=false; WINGS_FQDN=""; fi
+      fi
+    done
+    if ! valid_email "$WINGS_EMAIL"; then
+      email_input WINGS_EMAIL "Enter email address for Let's Encrypt: " "Email cannot be empty or invalid"
+    fi
+  fi
+
+  printf '* Proceed with installation? (y/N): '
+  local confirm; read -r confirm
+  if is_yes "$confirm"; then
+    wings_install
+    wings_goodbye
+  else
+    error "Installation aborted."
+    exit 1
+  fi
+}
+
+# ---------------- Wings installer ----------------
+wings_dependencies() {
+  output "Installing dependencies for $OS $OS_VER..."
+  if [[ "$CONFIGURE_FIREWALL" == true ]]; then
+    install_firewall
+    output "Opening port 22 (SSH), 8080 (Wings Port), 2022 (Wings SFTP Port)"
+    [[ "$CONFIGURE_LETSENCRYPT" == true ]] && firewall_allow 80 443
+    [[ "$CONFIGURE_DB_FIREWALL" == true ]] && firewall_allow 3306
+    firewall_allow 22; output "Allowed port 22"
+    firewall_allow 8080; output "Allowed port 8080"
+    firewall_allow 2022; output "Allowed port 2022"
+    success "Firewall ports opened!"
+  fi
+
+  if [[ "$OS" == "ubuntu" || "$OS" == "debian" ]]; then
+    update_repos
+    install_packages ca-certificates gnupg lsb-release
+    mkdir -p /etc/apt/keyrings
+    curl -fsSL "https://download.docker.com/linux/$OS/gpg" | gpg --dearmor --yes -o /etc/apt/keyrings/docker.gpg
+    echo "deb [arch=$(dpkg --print-architecture) signed-by=/etc/apt/keyrings/docker.gpg] https://download.docker.com/linux/$OS $(lsb_release -cs) stable" > /etc/apt/sources.list.d/docker.list
+  else
+    install_packages dnf-plugins-core
+    if rpm -q podman >/dev/null 2>&1 || rpm -q runc >/dev/null 2>&1; then dnf remove -y podman runc; fi
+    if [[ "$OS_VER_MAJOR" == "10" ]]; then
+      dnf config-manager --add-repo=https://download.docker.com/linux/rhel/docker-ce.repo
+    else
+      dnf config-manager --add-repo=https://download.docker.com/linux/centos/docker-ce.repo
+    fi
+    [[ "$CONFIGURE_LETSENCRYPT" == true ]] && install_packages epel-release
+    install_packages device-mapper-persistent-data lvm2
+    if [[ "$OS_VER_MAJOR" == "10" ]] && ! modinfo xt_addrtype >/dev/null 2>&1; then
+      install_packages "kernel-modules-extra-$(uname -r)"
+    fi
+  fi
+  update_repos
+  install_packages docker-ce docker-ce-cli containerd.io
+  [[ "$INSTALL_MARIADB" == true ]] && install_packages mariadb-server
+  [[ "$CONFIGURE_LETSENCRYPT" == true ]] && install_packages certbot
   systemctl enable --now docker
-
-  local arch
-  case "$(uname -m)" in
-    x86_64|amd64) arch="amd64" ;;
-    aarch64|arm64) arch="arm64" ;;
-    *) echo "Arsitektur belum didukung: $(uname -m)"; exit 1 ;;
-  esac
-
+  [[ "$INSTALL_MARIADB" == true ]] && systemctl enable --now mariadb
+  success "Dependencies installed!"
+}
+download_wings() {
+  latest_wings_version
+  echo "* Downloading Pterodactyl Wings.. "
   mkdir -p /etc/pterodactyl
-  curl -fL -o /usr/local/bin/wings \
-    "https://github.com/pterodactyl/wings/releases/latest/download/wings_linux_${arch}"
+  if [[ "$WINGS_VERSION" == "latest" ]]; then
+    curl -fL -o /usr/local/bin/wings "https://github.com/pterodactyl/wings/releases/latest/download/wings_linux_${ARCH}"
+  else
+    curl -fL -o /usr/local/bin/wings "https://github.com/pterodactyl/wings/releases/download/${WINGS_VERSION}/wings_linux_${ARCH}"
+  fi
   chmod u+x /usr/local/bin/wings
-
+  success "Pterodactyl Wings downloaded successfully"
+}
+wings_service() {
+  output "Installing systemd service.."
   cat > /etc/systemd/system/wings.service <<'EOF'
 [Unit]
 Description=Pterodactyl Wings Daemon
@@ -377,121 +995,290 @@ WantedBy=multi-user.target
 EOF
   systemctl daemon-reload
   systemctl enable wings
-  configure_firewall_wings
-
-  if [[ -f /etc/pterodactyl/config.yml ]]; then
-    systemctl restart wings
-    echo "Wings direstart karena config.yml sudah ada."
+  success "Installed systemd service!"
+}
+wings_letsencrypt() {
+  local failed=false
+  output "Configuring LetsEncrypt.."
+  if [[ -f "/etc/letsencrypt/live/$WINGS_FQDN/fullchain.pem" && -f "/etc/letsencrypt/live/$WINGS_FQDN/privkey.pem" ]]; then
+    success "Using existing Let's Encrypt certificate."
+    return 0
+  fi
+  systemctl stop nginx 2>/dev/null || true
+  certbot certonly --no-eff-email --email "$WINGS_EMAIL" --standalone -d "$WINGS_FQDN" || failed=true
+  systemctl start nginx 2>/dev/null || true
+  if [[ ! -d "/etc/letsencrypt/live/$WINGS_FQDN/" || "$failed" == true ]]; then
+    warning "The process of obtaining a Let's Encrypt certificate failed!"
   else
-    echo
-    echo "Docker + Wings binary selesai, tapi Wings belum start karena config belum ada."
-    echo "Langkah berikutnya:"
-    echo "1. Login panel sebagai admin"
-    echo "2. Buat Location"
-    echo "3. Buat Node, isi domain/IP node ini"
-    echo "4. Buka tab Configuration, copy config ke /etc/pterodactyl/config.yml"
-    echo "   atau jalankan auto-deploy command dari panel"
-    echo "5. Jalankan: systemctl start wings"
-    echo "6. Tambahkan allocations IP + port server"
+    success "The process of obtaining a Let's Encrypt certificate succeeded!"
   fi
-  /usr/local/bin/wings --version || true
+}
+configure_dbhost() {
+  output "Configuring MySQL.."
+  valid_db_id "$MYSQL_DBHOST_USER"
+  check_db_connection
+  create_db_user "$MYSQL_DBHOST_USER" "$MYSQL_DBHOST_PASSWORD" "$MYSQL_DBHOST_HOST"
+  grant_privileges "*" "$MYSQL_DBHOST_USER" "$MYSQL_DBHOST_HOST"
+  if [[ "$MYSQL_DBHOST_HOST" != "127.0.0.1" ]]; then
+    echo "* Changing MySQL bind address.."
+    if [[ "$OS" == "ubuntu" || "$OS" == "debian" ]]; then
+      sed -i -E 's/^[#[:space:]]*bind-address[[:space:]]*=.*/bind-address=0.0.0.0/' /etc/mysql/mariadb.conf.d/50-server.cnf
+    else
+      sed -i -E 's/^[#[:space:]]*bind-address[[:space:]]*=.*/bind-address=0.0.0.0/' /etc/my.cnf.d/mariadb-server.cnf
+    fi
+    systemctl restart mariadb
+  fi
+  success "MySQL configured!"
+}
+wings_install() {
+  output "Installing pterodactyl wings.."
+  wings_dependencies
+  download_wings
+  wings_service
+  [[ "$CONFIGURE_DBHOST" == true ]] && configure_dbhost
+  [[ "$CONFIGURE_LETSENCRYPT" == true ]] && wings_letsencrypt
 }
 
-update_panel() {
-  detect_os
-  if [[ ! -d "$PANEL_DIR/.git" ]]; then
-    echo "Barztyl tidak ditemukan di $PANEL_DIR"
+# ---------------- Uninstall ----------------
+RM_PANEL=false; RM_WINGS=false
+disable_service() {
+  if systemctl cat "$1" >/dev/null 2>&1; then systemctl disable --now "$1" || true; fi
+}
+uninstall_panel_files() {
+  output "Removing panel files..."
+  rm -rf "$PANEL_DIR"
+  rm -f /var/log/nginx/barztyl.app-access.log* /var/log/nginx/barztyl.app-error.log*
+  if [[ "$OS" == "ubuntu" || "$OS" == "debian" ]]; then
+    rm -f /etc/nginx/sites-enabled/barztyl.conf /etc/nginx/sites-available/barztyl.conf
+    if [[ ! -e /etc/nginx/sites-enabled/default && -f /etc/nginx/sites-available/default ]]; then
+      ln -s /etc/nginx/sites-available/default /etc/nginx/sites-enabled/default
+    fi
+  else
+    rm -f /etc/nginx/conf.d/barztyl.conf /etc/php-fpm.d/www-barztyl.conf
+  fi
+  systemctl restart nginx || true
+  success "Removed panel files."
+}
+uninstall_wings_files() {
+  output "Removing Wings docker containers..."
+  if command -v docker >/dev/null 2>&1; then
+    local containers container
+    containers="$(docker ps -aq --filter label=Service=Pterodactyl || true)"
+    for container in $containers; do docker rm -fv "$container"; done
+  fi
+  success "Removed Wings docker containers. Shared images and named volumes are retained."
+  output "Removing wings files..."
+  rm -f /etc/systemd/system/wings.service /usr/local/bin/wings /etc/logrotate.d/wings
+  rm -rf /etc/pterodactyl /var/lib/pterodactyl /var/log/pterodactyl /run/wings /tmp/pterodactyl
+  systemctl daemon-reload
+  success "Removed wings files."
+}
+uninstall_database() {
+  output "Removing database..."
+  if ! check_db_connection; then warning "Skipping database removal."; return 0; fi
+  local databases users selected_db="" selected_user="" input
+  databases="$(mariadb_cmd -u root -N -e "SELECT schema_name FROM information_schema.schemata WHERE schema_name NOT IN ('information_schema','performance_schema','mysql','sys');")"
+  if [[ -n "$databases" ]]; then
+    warning "Be careful! This database will be deleted!"
+    if grep -qxF panel <<<"$databases"; then
+      printf '* Database called panel has been detected. Is it the Barztyl database? (y/N): '
+      read -r input
+      is_yes "$input" && selected_db="panel"
+    fi
+    if [[ -z "$selected_db" ]]; then
+      brake 30; while IFS= read -r line; do [[ -n "$line" ]] && output "$line"; done <<<"$databases"; brake 30; echo
+      while [[ -z "$selected_db" ]]; do
+        printf '* Choose the panel database (to skip don'\''t input anything): '
+        read -r input
+        [[ -z "$input" ]] && break
+        if grep -qxF "$input" <<<"$databases"; then selected_db="$input"; else warning "Invalid database name. Try again."; fi
+      done
+    fi
+    [[ -n "$selected_db" ]] && mariadb_cmd -u root -e "DROP DATABASE \`$selected_db\`;" || true
+  else
+    warning "No valid databases found."
+  fi
+
+  output "Removing database user..."
+  users="$(mariadb_cmd -u root -N -e "SELECT user FROM mysql.user WHERE host='127.0.0.1' AND user != 'root';")"
+  if [[ -n "$users" ]]; then
+    warning "Be careful! This user will be deleted!"
+    if grep -qxF pterodactyl <<<"$users"; then
+      printf '* User called pterodactyl has been detected. Is it the Barztyl user? (y/N): '
+      read -r input
+      is_yes "$input" && selected_user="pterodactyl"
+    fi
+    if [[ -z "$selected_user" ]]; then
+      brake 30; while IFS= read -r line; do [[ -n "$line" ]] && output "$line"; done <<<"$users"; brake 30; echo
+      while [[ -z "$selected_user" ]]; do
+        printf '* Choose the panel user (to skip don'\''t input anything): '
+        read -r input
+        [[ -z "$input" ]] && break
+        if grep -qxF "$input" <<<"$users"; then selected_user="$input"; else warning "Invalid username. Try again."; fi
+      done
+    fi
+    if [[ -n "$selected_user" ]]; then
+      valid_db_id "$selected_user" && mariadb_cmd -u root -e "DROP USER '$selected_user'@'127.0.0.1';" || true
+    fi
+  else
+    warning "No valid database users found."
+  fi
+  mariadb_cmd -u root -e "FLUSH PRIVILEGES;" || true
+  success "Removed database and database user (if selected)."
+}
+uninstall_certificates() {
+  local certs cert answer
+  certs="$({
+    [[ "$RM_PANEL" == true ]] && grep -hEo '/etc/letsencrypt/live/[^/[:space:]]+/' /etc/nginx/sites-available/barztyl.conf /etc/nginx/conf.d/barztyl.conf 2>/dev/null || true
+    [[ "$RM_WINGS" == true ]] && grep -Eo '/etc/letsencrypt/live/[^/[:space:]]+/' /etc/pterodactyl/config.yml 2>/dev/null || true
+  } | cut -d/ -f5 | sort -u)"
+  for cert in $certs; do
+    [[ -d "/etc/letsencrypt/live/$cert" ]] || continue
+    if grep -rFq "/etc/letsencrypt/live/$cert/" /etc/nginx /etc/pterodactyl 2>/dev/null; then
+      output "Keeping shared certificate $cert."
+      continue
+    fi
+    printf '* Remove Let'\''s Encrypt certificate %s? (y/N): ' "$cert"
+    read -r answer
+    is_yes "$answer" && certbot delete --non-interactive --cert-name "$cert" || true
+  done
+}
+uninstall_ui() {
+  welcome ""
+  RM_PANEL=false; RM_WINGS=false
+  if [[ -d "$PANEL_DIR" ]]; then
+    output "Panel installation has been detected."
+    printf '* Do you want to remove panel? (y/N): '
+    local answer; read -r answer
+    is_yes "$answer" && RM_PANEL=true
+  fi
+  if [[ -d /etc/pterodactyl ]]; then
+    output "Wings installation has been detected."
+    warning "This will remove all the servers!"
+    printf '* Do you want to remove Wings (daemon)? (y/N): '
+    local answer; read -r answer
+    is_yes "$answer" && RM_WINGS=true
+  fi
+  if [[ "$RM_PANEL" == false && "$RM_WINGS" == false ]]; then
+    error "Nothing to uninstall!"
     exit 1
   fi
-  cd "$PANEL_DIR"
-  echo "Backup .env ke /root/barztyl-env-backup-$(date +%Y%m%d-%H%M%S)"
-  cp .env "/root/barztyl-env-backup-$(date +%Y%m%d-%H%M%S)"
-  php artisan down || true
-  git pull --ff-only
-  composer install --no-dev --optimize-autoloader --no-interaction
-  npm ci
-  npm run build
-  php artisan migrate --seed --force
-  php artisan config:cache
-  php artisan route:cache || true
-  php artisan view:cache || true
-  chown -R www-data:www-data "$PANEL_DIR"
-  chmod -R 775 "$PANEL_DIR/storage" "$PANEL_DIR/bootstrap/cache"
-  systemctl restart barztyl-queue || true
-  php artisan up || true
-  echo "Update Barztyl selesai."
-}
+  brake 30
+  output "Uninstall panel? $RM_PANEL"
+  output "Uninstall wings? $RM_WINGS"
+  brake 30
+  printf '* Continue with uninstallation? (y/N): '
+  local confirm; read -r confirm
+  is_yes "$confirm" || { error "Uninstallation aborted."; exit 1; }
 
-create_admin() {
-  if [[ ! -f "$PANEL_DIR/artisan" ]]; then
-    echo "Panel belum terinstall di $PANEL_DIR"
-    exit 1
+  # Collect cert names before deleting configs.
+  local certs=""
+  certs="$({
+    [[ "$RM_PANEL" == true ]] && grep -hEo '/etc/letsencrypt/live/[^/[:space:]]+/' /etc/nginx/sites-available/barztyl.conf /etc/nginx/conf.d/barztyl.conf 2>/dev/null || true
+    [[ "$RM_WINGS" == true ]] && grep -Eo '/etc/letsencrypt/live/[^/[:space:]]+/' /etc/pterodactyl/config.yml 2>/dev/null || true
+  } | cut -d/ -f5 | sort -u)"
+
+  if [[ "$RM_PANEL" == true ]]; then
+    output "Removing services..."
+    disable_service barztyl-queue
+    rm -f /etc/systemd/system/barztyl-queue.service
+    disable_service "$CACHE_SERVICE"
+    [[ "$OS" == "rocky" || "$OS" == "almalinux" ]] && disable_service php-fpm
+    systemctl daemon-reload
+    success "Removed services."
+    uninstall_panel_files
+    output "Removing cron jobs..."
+    { crontab -l 2>/dev/null | grep -vF "$PANEL_DIR/artisan schedule:run" || true; } | crontab -
+    success "Removed cron jobs."
+    uninstall_database
   fi
-  cd "$PANEL_DIR"
-  php artisan p:user:make
+  if [[ "$RM_WINGS" == true ]]; then
+    disable_service wings
+    uninstall_wings_files
+  fi
+  local cert answer
+  for cert in $certs; do
+    [[ -d "/etc/letsencrypt/live/$cert" ]] || continue
+    printf '* Remove Let'\''s Encrypt certificate %s? (y/N): ' "$cert"
+    read -r answer
+    is_yes "$answer" && certbot delete --non-interactive --cert-name "$cert" || true
+  done
+
+  brake 62
+  [[ "$RM_PANEL" == true ]] && output "Panel uninstallation completed"
+  [[ "$RM_WINGS" == true ]] && output "Wings uninstallation completed"
+  output "Thank you for using this script."
+  brake 62
 }
 
-uninstall_menu() {
-  banner
-  echo "=== Uninstall ==="
-  echo "[0] Uninstall Barztyl Panel saja"
-  echo "[1] Uninstall Wings saja"
-  echo "[2] Uninstall Panel + Wings"
-  echo "[3] Batal"
-  local choice
-  choice="$(ask "Pilih" "3")"
-  case "$choice" in
-    0|2)
-      if confirm "Yakin hapus panel di $PANEL_DIR? Database tidak dihapus otomatis" n; then
-        systemctl disable --now barztyl-queue 2>/dev/null || true
-        rm -f /etc/systemd/system/barztyl-queue.service
-        rm -f /etc/nginx/sites-enabled/barztyl /etc/nginx/sites-available/barztyl
-        rm -rf "$PANEL_DIR"
-        systemctl daemon-reload
-        nginx -t && systemctl restart nginx || true
-        echo "Panel dihapus. Database barztyl masih ada untuk keamanan."
-      fi
+execute_action() {
+  local action="$1"
+  case "$action" in
+    panel) panel_ui ;;
+    wings) wings_ui ;;
+    panel_wings)
+      panel_ui
+      printf '* Installation of panel completed. Do you want to proceed to wings installation? (y/N): '
+      local answer; read -r answer
+      if is_yes "$answer"; then wings_ui; else error "Installation of wings aborted."; exit 1; fi
       ;;
+    uninstall) uninstall_ui ;;
   esac
-  case "$choice" in
-    1|2)
-      if confirm "Yakin hapus Wings binary/service? Data server Docker tidak dihapus" n; then
-        systemctl disable --now wings 2>/dev/null || true
-        rm -f /etc/systemd/system/wings.service /usr/local/bin/wings
-        systemctl daemon-reload
-        echo "Wings dihapus. /etc/pterodactyl dan data Docker masih ada."
-      fi
-      ;;
-  esac
+}
+
+reexec_canary() {
+  local mapped="$1" tmp
+  tmp="$(mktemp)"
+  curl -fsSL "$RAW_BASE/canary/install.sh" -o "$tmp"
+  BARZTYL_INSTALLER_CHANNEL=canary BARZTYL_INSTALLER_ACTION="$mapped" bash "$tmp"
+  local status=$?
+  rm -f "$tmp"
+  exit "$status"
 }
 
 main() {
-  banner
-  cat <<'EOF'
+  require_root
+  detect_os
+  exec > >(tee -a "$LOG_PATH") 2>&1
+  echo -e "\n\n* barztyl-installer $(date) \n\n" >> "$LOG_PATH"
 
-Mau ngapain?
+  if [[ -n "${BARZTYL_INSTALLER_ACTION:-}" ]]; then
+    execute_action "$BARZTYL_INSTALLER_ACTION"
+    return
+  fi
 
-[0] Install Barztyl Panel
-[1] Install Wings
-[2] Install Panel + Wings di VPS yang sama
-[3] Update Barztyl Panel
-[4] Buat user/admin baru
-[5] Uninstall Panel/Wings
-[6] Keluar
+  welcome ""
+  while true; do
+    local options=(
+      "Install the panel"
+      "Install Wings"
+      "Install both [0] and [1] on the same machine (wings script runs after panel)"
+      $'Uninstall panel or wings\n'
+      "Install panel with canary version of the script (the versions that lives in master, may be broken!)"
+      "Install Wings with canary version of the script (the versions that lives in master, may be broken!)"
+      "Install both [4] and [5] on the same machine (wings script runs after panel)"
+      "Uninstall panel or wings with canary version of the script (the versions that lives in master, may be broken!)"
+    )
+    output "What would you like to do?"
+    local i
+    for i in "${!options[@]}"; do output "[$i] ${options[$i]}"; done
+    printf '* Input 0-7: '
+    local action; read -r action
+    if [[ -z "$action" ]]; then error "Input is required"; continue; fi
+    if [[ ! "$action" =~ ^[0-7]$ ]]; then error "Invalid option"; continue; fi
 
-EOF
-  local choice
-  choice="$(ask "Input 0-6" "2")"
-  case "$choice" in
-    0) install_panel ;;
-    1) install_wings ;;
-    2) install_panel; install_wings ;;
-    3) update_panel ;;
-    4) create_admin ;;
-    5) uninstall_menu ;;
-    6) echo "Bye." ;;
-    *) echo "Pilihan tidak valid."; exit 1 ;;
-  esac
+    case "$action" in
+      0) execute_action panel ;;
+      1) execute_action wings ;;
+      2) execute_action panel_wings ;;
+      3) execute_action uninstall ;;
+      4) [[ "$CHANNEL" == "canary" ]] && execute_action panel || reexec_canary panel ;;
+      5) [[ "$CHANNEL" == "canary" ]] && execute_action wings || reexec_canary wings ;;
+      6) [[ "$CHANNEL" == "canary" ]] && execute_action panel_wings || reexec_canary panel_wings ;;
+      7) [[ "$CHANNEL" == "canary" ]] && execute_action uninstall || reexec_canary uninstall ;;
+    esac
+    break
+  done
 }
 
 main "$@"
