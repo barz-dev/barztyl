@@ -1,8 +1,49 @@
-import { useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
+import { getBootstrapSiteSettings } from '@/bootstrap';
 
 export default function Splash({ background }: { background?: string }) {
     const [visible, setVisible] = useState(true);
+    const [videoFailed, setVideoFailed] = useState(false);
+    const [seconds, setSeconds] = useState(0);
+    const videoRef = useRef<HTMLVideoElement>(null);
+    const videoUrl = getBootstrapSiteSettings()?.appearance?.splash_video_url || '/videos/barztyl-splash.mp4';
+
+    useEffect(() => {
+        const video = videoRef.current;
+        if (!video || videoFailed) return;
+        video.muted = true;
+        const play = () => video.play().catch(() => undefined);
+        play();
+        const retry = setInterval(() => {
+            if (video.paused && !video.ended) play();
+        }, 1000);
+        return () => clearInterval(retry);
+    }, [videoFailed]);
+
     if (!visible) return null;
+
+    if (!videoFailed) {
+        return (
+            <div className='fixed inset-0 z-[100] overflow-hidden bg-black text-white' aria-label='Barztyl splash video'>
+                <video
+                    ref={videoRef}
+                    src={videoUrl}
+                    autoPlay
+                    muted
+                    playsInline
+                    preload='auto'
+                    onTimeUpdate={(event) => setSeconds(Math.floor(event.currentTarget.currentTime))}
+                    onEnded={() => setVisible(false)}
+                    onError={() => setVideoFailed(true)}
+                    className='h-full w-full object-cover'
+                />
+                <div className='absolute bottom-6 left-1/2 -translate-x-1/2 rounded-full bg-black/55 px-5 py-2 text-xs font-black uppercase tracking-[.3em] shadow-2xl backdrop-blur'>
+                    Barztyl · {seconds}s
+                </div>
+            </div>
+        );
+    }
+
     return (
         <div
             onAnimationEnd={(event) => {

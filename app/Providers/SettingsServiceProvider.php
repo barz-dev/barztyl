@@ -39,6 +39,7 @@ class SettingsServiceProvider extends ServiceProvider
         'pterodactyl:client_features:avatars:enabled',
         'barztyl:appearance:background_url',
         'barztyl:appearance:hero_image_url',
+        'barztyl:appearance:splash_video_url',
         'barztyl:appearance:welcome_title',
         'barztyl:appearance:welcome_text',
         'barztyl:appearance:announcement',

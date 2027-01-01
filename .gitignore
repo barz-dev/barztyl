@@ -51,3 +51,6 @@ result
 /packages/sdk/testing-runtime/
 /packages/sdk/core-classes.txt
 /packages/sdk/classic/
+
+# Local splash video supplied by panel owner
+public/videos/*.mp4

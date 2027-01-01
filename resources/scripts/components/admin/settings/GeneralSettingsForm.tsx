@@ -19,6 +19,7 @@ export default function GeneralSettingsForm({ settings }: { settings: AdminSetti
             locale: settings.general['app:locale'],
             backgroundUrl: (settings.general as unknown as Record<string, string>)['barztyl:appearance:background_url'] ?? '',
             heroImageUrl: (settings.general as unknown as Record<string, string>)['barztyl:appearance:hero_image_url'] ?? '',
+            splashVideoUrl: (settings.general as unknown as Record<string, string>)['barztyl:appearance:splash_video_url'] ?? '/videos/barztyl-splash.mp4',
             welcomeTitle: (settings.general as unknown as Record<string, string>)['barztyl:appearance:welcome_title'] ?? '',
             welcomeText: (settings.general as unknown as Record<string, string>)['barztyl:appearance:welcome_text'] ?? '',
             announcement: (settings.general as unknown as Record<string, string>)['barztyl:appearance:announcement'] ?? '',
@@ -106,6 +107,7 @@ export default function GeneralSettingsForm({ settings }: { settings: AdminSetti
                 <div className='mt-4 grid gap-4 md:grid-cols-2'>
                     <form.AppField name='backgroundUrl'>{(field) => <field.TextField type='text' id='background_url' label='Background Image URL' disabled={readOnly} />}</form.AppField>
                     <form.AppField name='heroImageUrl'>{(field) => <field.TextField type='text' id='hero_image_url' label='Hero Image URL' disabled={readOnly} />}</form.AppField>
+                    <form.AppField name='splashVideoUrl'>{(field) => <field.TextField type='text' id='splash_video_url' label='Splash Video URL' disabled={readOnly} />}</form.AppField>
                     <form.AppField name='welcomeTitle'>{(field) => <field.TextField type='text' id='welcome_title' label='Welcome Title' disabled={readOnly} />}</form.AppField>
                     <form.AppField name='accentColor'>{(field) => <field.TextField type='color' id='accent_color' label='Accent Color' disabled={readOnly} />}</form.AppField>
                 </div>
