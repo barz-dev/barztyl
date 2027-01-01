@@ -831,6 +831,7 @@ panel_resume_ui() {
 
   output "Resuming Barztyl installation in $PANEL_DIR"
   output "Updating Barztyl files..."
+  git config --global --add safe.directory "$PANEL_DIR" || true
   git -C "$PANEL_DIR" pull --ff-only
   cd "$PANEL_DIR"
 
