@@ -51,6 +51,55 @@ brake() { local n="${1:-62}" i; for ((i=0;i<n;i++)); do printf '#'; done; echo; 
 is_yes() { [[ "${1:-}" =~ ^[Yy]([Ee][Ss])?$ ]]; }
 hyperlink() { printf '\e]8;;%s\a%s\e]8;;\a' "$1" "$1"; }
 
+
+# --- Container support: no systemd (PID 1 is not systemd) ---
+HAS_SYSTEMD=false
+if [[ -d /run/systemd/system ]] && command -v systemctl >/dev/null 2>&1 && systemctl is-system-running >/dev/null 2>&1; then
+  HAS_SYSTEMD=true
+fi
+svc_manual_start() {
+  local svc="$1"
+  case "$svc" in
+    redis-server|redis) pgrep -x redis-server >/dev/null || redis-server --daemonize yes >/dev/null 2>&1 || service redis-server start || true ;;
+    valkey|valkey-server) pgrep -x valkey-server >/dev/null || valkey-server --daemonize yes >/dev/null 2>&1 || service valkey-server start || true ;;
+    mariadb|mysql) pgrep -x mariadbd >/dev/null || pgrep -x mysqld >/dev/null || { mkdir -p /run/mysqld; chown mysql:mysql /run/mysqld 2>/dev/null || true; service mariadb start || service mysql start || (mysqld_safe --user=mysql >/var/log/barztyl-mariadb.log 2>&1 &); } ;;
+    nginx) if pgrep -x nginx >/dev/null; then nginx -t && nginx -s reload || true; else nginx || service nginx start || true; fi ;;
+    cron|crond) pgrep -x cron >/dev/null || pgrep -x crond >/dev/null || cron || crond || service cron start || true ;;
+    php*-fpm|php-fpm) pgrep -f php-fpm >/dev/null || service "$svc" start || "$svc" --daemonize || php-fpm --daemonize || true ;;
+    barztyl-queue) pgrep -f "artisan queue:work" >/dev/null || (cd "$PANEL_DIR" 2>/dev/null && nohup "$PHP_BIN" artisan queue:work --queue=high,standard,low --sleep=3 --tries=3 >/var/log/barztyl-queue.log 2>&1 &) || true ;;
+    docker) pgrep -x dockerd >/dev/null || (nohup dockerd >/var/log/barztyl-dockerd.log 2>&1 &); sleep 3 ;;
+    wings) pgrep -x wings >/dev/null || (nohup /usr/local/bin/wings >/var/log/barztyl-wings.log 2>&1 &) || true ;;
+    firewalld) warning "firewalld skipped: no systemd in this container." ;;
+    *) service "$svc" start || true ;;
+  esac
+}
+svc_manual_stop() {
+  local svc="$1"
+  case "$svc" in
+    nginx) nginx -s quit 2>/dev/null || pkill -x nginx || true ;;
+    wings) pkill -x wings || true ;;
+    docker) pkill -x dockerd || true ;;
+    barztyl-queue) pkill -f "artisan queue:work" || true ;;
+    *) service "$svc" stop || true ;;
+  esac
+}
+systemctl() {
+  if [[ "$HAS_SYSTEMD" == true ]]; then command systemctl "$@"; return $?; fi
+  local action="${1:-}"; shift || true
+  case "$action" in
+    daemon-reload|disable|cat) return 0 ;;
+    is-active) [[ "${1:-}" == "--quiet" ]] && shift; pgrep -f "${1:-}" >/dev/null ;;
+    status) echo "$* (container mode, no systemd)"; return 0 ;;
+    start|restart|reload)
+      local svc; for svc in "$@"; do [[ "$svc" == --* ]] && continue; if [[ "$action" == restart ]]; then svc_manual_stop "$svc"; sleep 1; fi; svc_manual_start "$svc"; done ;;
+    stop) local svc; for svc in "$@"; do [[ "$svc" == --* ]] && continue; svc_manual_stop "$svc"; done ;;
+    enable)
+      local now=false svc; for svc in "$@"; do [[ "$svc" == --now ]] && now=true; done
+      if [[ "$now" == true ]]; then for svc in "$@"; do [[ "$svc" == --* ]] && continue; svc_manual_start "$svc"; done; fi ;;
+    *) return 0 ;;
+  esac
+}
+
 require_root() {
   if [[ ${EUID:-$(id -u)} -ne 0 ]]; then
     if command -v sudo >/dev/null 2>&1; then
