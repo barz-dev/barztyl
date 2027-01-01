@@ -72,7 +72,7 @@ class ServerResource extends ClientResource
             'is_node_under_maintenance' => $server->node->isUnderMaintenance(),
             'upload_size' => $server->node->upload_size,
             'sftp_details' => [
-                'ip' => $server->node->fqdn,
+                'ip' => in_array($server->node->fqdn, ['127.0.0.1', 'localhost', '::1'], true) ? (parse_url((string) config('app.url'), PHP_URL_HOST) ?: $server->node->fqdn) : $server->node->fqdn,
                 'port' => $server->node->daemonSFTP,
             ],
             'description' => $server->description,
