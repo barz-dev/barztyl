@@ -14,6 +14,7 @@ export {
 
 export type CorePanelPath =
     | '/'
+    | '/chat'
     | '/auth/login'
     | '/auth/password'
     | `/account${'' | '/api' | '/ssh' | '/activity'}`

@@ -153,6 +153,14 @@ describe('session queries', () => {
                     twoFactorRequired: 0,
                     userAvatarsEnabled: false,
                     locale: 'de',
+                    backgroundUrl: '',
+                    heroImageUrl: '',
+                    welcomeTitle: 'Welcome',
+                    welcomeText: '',
+                    announcement: '',
+                    accentColor: '#2563eb',
+                    footerText: '',
+                    chatEnabled: true,
                 })
             );
             await advanced.result.current.mutateAsync(
@@ -175,6 +183,16 @@ describe('session queries', () => {
                 name: 'Renamed Panel',
                 locale: 'de',
                 userAvatarsEnabled: false,
+                appearance: {
+                    background_url: '',
+                    hero_image_url: '',
+                    welcome_title: 'Welcome',
+                    welcome_text: '',
+                    announcement: '',
+                    accent_color: '#2563eb',
+                    footer_text: '',
+                    chat_enabled: true,
+                },
                 recaptcha: { enabled: true, siteKey: 'site-key' },
             })
         );

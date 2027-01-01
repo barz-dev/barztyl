@@ -17,7 +17,7 @@ export interface AuthLayoutModel {
     readonly brand: LayoutBrand;
 }
 export interface AppLayoutLink {
-    readonly id: 'dashboard' | 'admin' | 'account';
+    readonly id: 'dashboard' | 'chat' | 'admin' | 'account';
     readonly label: string;
     readonly destination: CorePanelDestination;
     /** Active only on the destination itself, not below it. */

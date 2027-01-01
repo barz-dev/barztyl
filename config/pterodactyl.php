@@ -123,7 +123,7 @@ return [
         ],
 
         'avatars' => [
-            'enabled' => (bool) env('PTERODACTYL_CLIENT_AVATARS_ENABLED', false),
+            'enabled' => (bool) env('PTERODACTYL_CLIENT_AVATARS_ENABLED', true),
         ],
     ],
 
@@ -193,7 +193,7 @@ return [
     */
 
     'telemetry' => [
-        'enabled' => (bool) env('PTERODACTYL_TELEMETRY_ENABLED', true),
+        'enabled' => (bool) env('PTERODACTYL_TELEMETRY_ENABLED', false),
     ],
 
     'features' => [

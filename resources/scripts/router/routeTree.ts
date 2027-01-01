@@ -180,6 +180,12 @@ const dashboardRoute = createRoute({
     component: pageRoute('page.dashboard'),
 });
 
+const globalChatRoute = createRoute({
+    getParentRoute: () => authenticatedRoute,
+    path: 'chat',
+    component: lazyRouteComponent(() => import('@/components/barztyl/GlobalChat')),
+});
+
 const accountRoute = createRoute({
     getParentRoute: () => authenticatedRoute,
     path: 'account',
@@ -1181,6 +1187,7 @@ export function buildRouteTree(extensions: readonly SiteExtensionEntry[] = getBo
         authRoute.addChildren(authChildren),
         authenticatedRoute.addChildren([
             dashboardRoute,
+            globalChatRoute,
             accountRoute.addChildren(accountRouteChildren),
             serverRoute.addChildren(serverRouteChildren),
             panelRoute.addChildren(panelRouteChildren),

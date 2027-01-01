@@ -30,6 +30,14 @@ class UpdateGeneralSettingsRequest extends AdminApiRequest
             'misc.required_2fa' => ['required', 'integer', 'in:0,1,2'],
             'misc.user_avatars_enabled' => ['required', 'in:true,false'],
             'default_locale' => ['required', 'string', Rule::in(array_keys($this->getAvailableLanguages()))],
+            'appearance.background_url' => ['nullable', 'string', 'max:2048'],
+            'appearance.hero_image_url' => ['nullable', 'string', 'max:2048'],
+            'appearance.welcome_title' => ['nullable', 'string', 'max:191'],
+            'appearance.welcome_text' => ['nullable', 'string', 'max:1000'],
+            'appearance.announcement' => ['nullable', 'string', 'max:1000'],
+            'appearance.accent_color' => ['nullable', 'string', 'regex:/^#[0-9a-fA-F]{6}$/'],
+            'appearance.footer_text' => ['nullable', 'string', 'max:191'],
+            'appearance.chat_enabled' => ['nullable', 'in:true,false'],
         ];
     }
 
@@ -57,6 +65,14 @@ class UpdateGeneralSettingsRequest extends AdminApiRequest
             'pterodactyl:auth:2fa_required' => $this->integer('misc.required_2fa'),
             'pterodactyl:client_features:avatars:enabled' => $this->string('misc.user_avatars_enabled')->toString(),
             'app:locale' => $this->string('default_locale')->toString(),
+            'barztyl:appearance:background_url' => $this->string('appearance.background_url')->toString(),
+            'barztyl:appearance:hero_image_url' => $this->string('appearance.hero_image_url')->toString(),
+            'barztyl:appearance:welcome_title' => $this->string('appearance.welcome_title')->toString(),
+            'barztyl:appearance:welcome_text' => $this->string('appearance.welcome_text')->toString(),
+            'barztyl:appearance:announcement' => $this->string('appearance.announcement')->toString(),
+            'barztyl:appearance:accent_color' => $this->string('appearance.accent_color')->toString(),
+            'barztyl:appearance:footer_text' => $this->string('appearance.footer_text')->toString(),
+            'barztyl:appearance:chat_enabled' => $this->string('appearance.chat_enabled', 'true')->toString(),
         ];
     }
 }

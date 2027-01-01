@@ -17,6 +17,14 @@ export default function GeneralSettingsForm({ settings }: { settings: AdminSetti
             twoFactorRequired: settings.general['pterodactyl:auth:2fa_required'],
             userAvatarsEnabled: settings.general['pterodactyl:client_features:avatars:enabled'],
             locale: settings.general['app:locale'],
+            backgroundUrl: (settings.general as unknown as Record<string, string>)['barztyl:appearance:background_url'] ?? '',
+            heroImageUrl: (settings.general as unknown as Record<string, string>)['barztyl:appearance:hero_image_url'] ?? '',
+            welcomeTitle: (settings.general as unknown as Record<string, string>)['barztyl:appearance:welcome_title'] ?? '',
+            welcomeText: (settings.general as unknown as Record<string, string>)['barztyl:appearance:welcome_text'] ?? '',
+            announcement: (settings.general as unknown as Record<string, string>)['barztyl:appearance:announcement'] ?? '',
+            accentColor: (settings.general as unknown as Record<string, string>)['barztyl:appearance:accent_color'] ?? '#2563eb',
+            footerText: (settings.general as unknown as Record<string, string>)['barztyl:appearance:footer_text'] ?? '',
+            chatEnabled: (settings.general as unknown as Record<string, unknown>)['barztyl:appearance:chat_enabled'] !== false,
         },
         onSubmit: async ({ value }) => {
             if (readOnly) {
@@ -86,6 +94,21 @@ export default function GeneralSettingsForm({ settings }: { settings: AdminSetti
                         )}
                     </form.AppField>
                 </div>
+
+                <div className='mt-8 border-t border-border pt-6'>
+                    <h3 className='text-sm font-black uppercase tracking-[.25em]'>Barztyl Appearance</h3>
+                    <p className='mt-1 text-xs text-muted-foreground'>Background, hero image, welcome text, announcement, accent, footer, dan global chat. URL gambar bisa /images/... atau https://...</p>
+                </div>
+                <div className='mt-4 grid gap-4 md:grid-cols-2'>
+                    <form.AppField name='backgroundUrl'>{(field) => <field.TextField type='text' id='background_url' label='Background Image URL' disabled={readOnly} />}</form.AppField>
+                    <form.AppField name='heroImageUrl'>{(field) => <field.TextField type='text' id='hero_image_url' label='Hero Image URL' disabled={readOnly} />}</form.AppField>
+                    <form.AppField name='welcomeTitle'>{(field) => <field.TextField type='text' id='welcome_title' label='Welcome Title' disabled={readOnly} />}</form.AppField>
+                    <form.AppField name='accentColor'>{(field) => <field.TextField type='color' id='accent_color' label='Accent Color' disabled={readOnly} />}</form.AppField>
+                </div>
+                <div className='mt-4'><form.AppField name='welcomeText'>{(field) => <field.TextAreaField id='welcome_text' label='Welcome Text' rows={3} disabled={readOnly} />}</form.AppField></div>
+                <div className='mt-4'><form.AppField name='announcement'>{(field) => <field.TextAreaField id='announcement' label='Announcement Banner' rows={2} disabled={readOnly} />}</form.AppField></div>
+                <div className='mt-4'><form.AppField name='footerText'>{(field) => <field.TextField type='text' id='footer_text' label='Footer Text' disabled={readOnly} />}</form.AppField></div>
+                <div className='mt-6'><form.AppField name='chatEnabled'>{(field) => <field.SwitchField label='Global Chat' description='Enable the all-user chat room. Messages expire after 12 hours.' disabled={readOnly} />}</form.AppField></div>
                 <div className='flex justify-end mt-4'>
                     <form.AppForm>
                         <form.SubmitButton disabled={readOnly}>Save Changes</form.SubmitButton>

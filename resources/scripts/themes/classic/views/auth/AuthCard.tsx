@@ -38,11 +38,11 @@ export default function AuthCard({ title, submit, className, children }: Props) 
                 &nbsp;
                 <a
                     rel='noopener nofollow noreferrer'
-                    href='https://pterodactyl.io'
+                    href='https://github.com/barz-dev/barztyl'
                     target='_blank'
                     className='no-underline text-muted-foreground hover:text-muted-foreground'
                 >
-                    Pterodactyl Software
+                    Barztyl
                 </a>
             </p>
         </div>

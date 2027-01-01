@@ -76,8 +76,8 @@ const classicTheme: ThemeBootstrap = {
     id: 'classic',
     chain: [],
     settings: {},
-    scheme: 'dark',
-    schemes: ['dark'],
+    scheme: 'light',
+    schemes: ['light', 'dark'],
     safeMode: false,
     preview: false,
 };

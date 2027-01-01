@@ -31,7 +31,7 @@ export interface AuthLayoutModel {
 }
 
 export interface AppLayoutLink {
-    readonly id: 'dashboard' | 'admin' | 'account';
+    readonly id: 'dashboard' | 'chat' | 'admin' | 'account';
     readonly label: string;
     readonly destination: CorePanelDestination;
     /** Active only on the destination itself, not below it. */
@@ -218,6 +218,7 @@ function useAdminLayoutModel(): AdminLayoutModel {
 
 const appLinks = (rootAdmin: boolean): AppLayoutLink[] => [
     { id: 'dashboard', label: 'Dashboard', destination: { to: '/' }, exact: true, icon: 'layers' },
+    { id: 'chat', label: 'Global Chat', destination: { to: '/chat' }, exact: false, icon: 'message-circle' },
     ...(rootAdmin
         ? [{ id: 'admin', label: 'Admin', destination: { to: '/panel' }, exact: false, icon: 'user-cog' } as const]
         : []),
@@ -296,7 +297,7 @@ function useAppLayoutModel(): AppLayoutModel {
 
 const noop = () => {};
 
-const brand: LayoutBrand = { name: 'Pterodactyl', logoUrl: null };
+const brand: LayoutBrand = { name: 'Barztyl', logoUrl: null };
 const logo: LayoutBrand = { ...brand, logoUrl: '/favicons/android-chrome-192x192.png' };
 
 const appLayoutFixture = (

@@ -37,6 +37,14 @@ class SettingsServiceProvider extends ServiceProvider
         'pterodactyl:client_features:allocations:range_start',
         'pterodactyl:client_features:allocations:range_end',
         'pterodactyl:client_features:avatars:enabled',
+        'barztyl:appearance:background_url',
+        'barztyl:appearance:hero_image_url',
+        'barztyl:appearance:welcome_title',
+        'barztyl:appearance:welcome_text',
+        'barztyl:appearance:announcement',
+        'barztyl:appearance:accent_color',
+        'barztyl:appearance:footer_text',
+        'barztyl:appearance:chat_enabled',
     ];
 
     /**

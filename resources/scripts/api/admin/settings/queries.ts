@@ -35,6 +35,14 @@ export interface GeneralSettingsValues {
     twoFactorRequired: NonNullable<AdminGeneralSettingsBody['misc']>['required_2fa'];
     userAvatarsEnabled: boolean;
     locale: string;
+    backgroundUrl: string;
+    heroImageUrl: string;
+    welcomeTitle: string;
+    welcomeText: string;
+    announcement: string;
+    accentColor: string;
+    footerText: string;
+    chatEnabled: boolean;
 }
 
 export interface MailSettingsValues {
@@ -85,7 +93,17 @@ export const updateAdminGeneralSettingsInput = (
             user_avatars_enabled: values.userAvatarsEnabled ? 'true' : 'false',
         },
         default_locale: values.locale,
-    },
+        appearance: {
+            background_url: values.backgroundUrl,
+            hero_image_url: values.heroImageUrl,
+            welcome_title: values.welcomeTitle,
+            welcome_text: values.welcomeText,
+            announcement: values.announcement,
+            accent_color: values.accentColor,
+            footer_text: values.footerText,
+            chat_enabled: values.chatEnabled ? 'true' : 'false',
+        },
+    } as AdminGeneralSettingsBody,
 });
 
 export const updateAdminMailSettingsInput = (values: MailSettingsValues): Options<AdminUpdateMailSettingsData> => ({
@@ -133,6 +151,18 @@ export const useUpdateAdminGeneralSettings = () => {
                 name: body.branding?.name ?? settings.name,
                 locale: body.default_locale,
                 userAvatarsEnabled: body.misc?.user_avatars_enabled === 'true',
+                appearance: (body as { appearance?: Record<string, string> }).appearance
+                    ? {
+                          background_url: (body as unknown as { appearance: Record<string, string> }).appearance.background_url,
+                          hero_image_url: (body as unknown as { appearance: Record<string, string> }).appearance.hero_image_url,
+                          welcome_title: (body as unknown as { appearance: Record<string, string> }).appearance.welcome_title,
+                          welcome_text: (body as unknown as { appearance: Record<string, string> }).appearance.welcome_text,
+                          announcement: (body as unknown as { appearance: Record<string, string> }).appearance.announcement,
+                          accent_color: (body as unknown as { appearance: Record<string, string> }).appearance.accent_color,
+                          footer_text: (body as unknown as { appearance: Record<string, string> }).appearance.footer_text,
+                          chat_enabled: (body as unknown as { appearance: Record<string, string> }).appearance.chat_enabled === 'true',
+                      }
+                    : settings.appearance,
             }));
             await queryClient.invalidateQueries({ queryKey: adminGetSettingsQueryKey() });
             const notification = adminSettingsUpdateToast('General');

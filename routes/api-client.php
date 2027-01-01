@@ -6,6 +6,7 @@ use Illuminate\Support\Facades\Route;
 use Pterodactyl\Enum\ResourceLimit;
 use Pterodactyl\Http\Controllers\Api\Client;
 use Pterodactyl\Http\Controllers\Api\Client\AccountController;
+use Pterodactyl\Http\Controllers\Api\Client\Barztyl\GlobalChatController;
 use Pterodactyl\Http\Controllers\Api\Client\ActivityLogController;
 use Pterodactyl\Http\Controllers\Api\Client\ActivityLogFilterController;
 use Pterodactyl\Http\Controllers\Api\Client\ApiKeyController;
@@ -45,6 +46,11 @@ use Pterodactyl\Http\Middleware\RequireTwoFactorAuthentication;
 */
 Route::get('/', [ClientController::class, 'index'])->name('api:client.index');
 Route::get('/permissions', [ClientController::class, 'permissions']);
+Route::prefix('/global-chat')->group(function (): void {
+    Route::get('/', [GlobalChatController::class, 'index'])->name('api:client.global-chat.index');
+    Route::post('/', [GlobalChatController::class, 'store'])->middleware('throttle:30,1')->name('api:client.global-chat.store');
+    Route::delete('/{message}', [GlobalChatController::class, 'destroy'])->name('api:client.global-chat.destroy');
+});
 Route::get('/extension-progress/{extension}/{job}', [ExtensionProgressController::class, 'user'])->where('extension', '[a-z][a-z0-9-]{0,47}')->whereUuid('job')->name('api:client.extension-progress');
 
 Route::prefix('/account')->middleware(AccountSubject::class)->group(function (): void {
