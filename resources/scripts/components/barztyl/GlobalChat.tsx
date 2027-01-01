@@ -102,7 +102,7 @@ export default function GlobalChat() {
 
     return (
         <main className='mx-auto w-full max-w-panel px-4 py-6 sm:px-6'>
-            <section className='barztyl-spotlight barztyl-reveal overflow-hidden rounded-2xl border border-border bg-card shadow-none'>
+            <section className='barztyl-spotlight barztyl-reveal overflow-hidden rounded-[32px] border border-border bg-card shadow-[0_32px_70px_rgba(0,0,0,.28),0_7px_0_rgba(0,0,0,.14)]'>
                 <header className='relative overflow-hidden border-b border-border px-5 py-8 sm:px-8' style={appearance?.hero_image_url ? { backgroundImage: `linear-gradient(90deg, rgba(10,10,10,.82), rgba(10,10,10,.28)), url(${appearance.hero_image_url})`, backgroundSize: 'cover', backgroundPosition: 'center' } : undefined}>
                     <p className='text-[11px] font-black uppercase tracking-[.35em] text-blue-400'>Barztyl Community</p>
                     <h1 className='mt-2 flex items-center gap-3 text-3xl font-black uppercase tracking-tight text-white sm:text-5xl'><MessageCircle /> Global Chat</h1>
@@ -114,7 +114,7 @@ export default function GlobalChat() {
                     {messages.map((message) => (
                         <article key={message.id} className='group flex gap-3'>
                             {message.author.avatar ? <img src={message.author.avatar} alt='' className='h-10 w-10 shrink-0 rounded-full border border-border object-cover' /> : <div className='flex h-10 w-10 shrink-0 items-center justify-center rounded-full bg-foreground font-black text-background'>{message.author.username.slice(0, 1).toUpperCase()}</div>}
-                            <div className='min-w-0 flex-1 border border-border bg-background/70 px-4 py-3'>
+                            <div className='min-w-0 flex-1 rounded-[26px] rounded-tl-md border border-border bg-background/70 px-4 py-3 shadow-[0_16px_34px_rgba(0,0,0,.18),0_3px_0_rgba(0,0,0,.1),inset_0_1px_0_rgba(255,255,255,.12)]'>
                                 <div className='flex flex-wrap items-center gap-2'>
                                     <strong>{message.author.name || message.author.username}</strong>
                                     <span className='text-xs text-muted-foreground'>@{message.author.username}</span>
@@ -130,8 +130,8 @@ export default function GlobalChat() {
                 </div>
                 {error && <p className='border-t border-border px-5 py-2 text-sm text-red-500'>{error}</p>}
                 <form onSubmit={submit} className='flex gap-2 border-t border-border bg-background/80 p-3 sm:p-4'>
-                    <input value={body} onChange={(event) => setBody(event.target.value)} maxLength={1000} placeholder='Tulis pesan… tag @username atau paste link' className='min-w-0 flex-1 border border-border bg-card px-4 py-3 outline-none focus:border-blue-500' />
-                    <button type='submit' disabled={sending || !body.trim()} className='barztyl-magnetic inline-flex items-center gap-2 bg-foreground px-4 font-black uppercase tracking-wider text-background disabled:opacity-40 sm:px-6'><Send size={17} /><span className='hidden sm:inline'>Send</span></button>
+                    <input value={body} onChange={(event) => setBody(event.target.value)} maxLength={1000} placeholder='Tulis pesan… tag @username atau paste link' className='min-w-0 flex-1 rounded-full border border-border bg-card px-5 py-3 shadow-[inset_0_2px_8px_rgba(0,0,0,.14),0_10px_24px_rgba(0,0,0,.16)] outline-none focus:border-blue-500' />
+                    <button type='submit' disabled={sending || !body.trim()} className='barztyl-magnetic inline-flex items-center gap-2 rounded-full bg-foreground px-4 shadow-[0_14px_30px_rgba(0,0,0,.24)] font-black uppercase tracking-wider text-background disabled:opacity-40 sm:px-6'><Send size={17} /><span className='hidden sm:inline'>Send</span></button>
                 </form>
             </section>
         </main>

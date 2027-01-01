@@ -860,7 +860,8 @@ panel_letsencrypt() {
 }
 
 ensure_splash_video() {
-  if [[ -f "$PANEL_DIR/public/videos/barztyl-splash.mp4.b64" ]]; then
+  # Manual upload wins: never overwrite public/videos/barztyl-splash.mp4 if it exists.
+  if [[ ! -s "$PANEL_DIR/public/videos/barztyl-splash.mp4" && -f "$PANEL_DIR/public/videos/barztyl-splash.mp4.b64" ]]; then
     mkdir -p "$PANEL_DIR/public/videos"
     base64 -d "$PANEL_DIR/public/videos/barztyl-splash.mp4.b64" > "$PANEL_DIR/public/videos/barztyl-splash.mp4" 2>/dev/null || true
   fi
