@@ -27,7 +27,7 @@ export default function Splash({ background }: { background?: string }) {
             <div className='fixed inset-0 z-[100] overflow-hidden bg-black text-white' aria-label='Barztyl splash video'>
                 <video
                     ref={videoRef}
-                    src={videoUrl}
+                    src={`${videoUrl}${videoUrl.includes('?') ? '&' : '?'}v=3`}
                     autoPlay
                     muted
                     playsInline
