@@ -56,7 +56,7 @@ hyperlink() { printf '\e]8;;%s\a%s\e]8;;\a' "$1" "$1"; }
 
 # --- Container support: no systemd (PID 1 is not systemd) ---
 HAS_SYSTEMD=false
-if [[ -d /run/systemd/system ]] && command -v systemctl >/dev/null 2>&1 && systemctl is-system-running >/dev/null 2>&1; then
+if [[ "$(cat /proc/1/comm 2>/dev/null)" == "systemd" && -d /run/systemd/system ]] && command -v systemctl >/dev/null 2>&1; then
   HAS_SYSTEMD=true
 fi
 svc_manual_start() {
