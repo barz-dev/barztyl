@@ -5,17 +5,23 @@ export default function Splash({ background }: { background?: string }) {
     const [visible, setVisible] = useState(true);
     const [videoFailed, setVideoFailed] = useState(false);
     const [seconds, setSeconds] = useState(0);
+    const [soundOn, setSoundOn] = useState(false);
     const videoRef = useRef<HTMLVideoElement>(null);
     const videoUrl = getBootstrapSiteSettings()?.appearance?.splash_video_url || '/videos/barztyl-splash.mp4';
 
     useEffect(() => {
         const video = videoRef.current;
         if (!video || videoFailed) return;
-        video.muted = true;
-        const play = () => video.play().catch(() => undefined);
-        play();
+        video.volume = 1;
+        video.muted = false;
+        video.play().then(() => setSoundOn(true)).catch(() => {
+            // Browser blocks autoplay with sound: start muted, user taps once to unmute.
+            video.muted = true;
+            setSoundOn(false);
+            video.play().catch(() => undefined);
+        });
         const retry = setInterval(() => {
-            if (video.paused && !video.ended) play();
+            if (video.paused && !video.ended) video.play().catch(() => undefined);
         }, 1000);
         return () => clearInterval(retry);
     }, [videoFailed]);
@@ -29,7 +35,6 @@ export default function Splash({ background }: { background?: string }) {
                     ref={videoRef}
                     src={`${videoUrl}${videoUrl.includes('?') ? '&' : '?'}v=3`}
                     autoPlay
-                    muted
                     playsInline
                     preload='auto'
                     onTimeUpdate={(event) => setSeconds(Math.floor(event.currentTarget.currentTime))}
@@ -37,8 +42,15 @@ export default function Splash({ background }: { background?: string }) {
                     onError={() => setVideoFailed(true)}
                     className='max-h-full max-w-full object-contain'
                 />
-                <div className='absolute bottom-6 left-1/2 -translate-x-1/2 rounded-full bg-black/55 px-5 py-2 text-xs font-black uppercase tracking-[.3em] shadow-2xl backdrop-blur'>
-                    Barztyl · {seconds}s
+                <div className='absolute bottom-6 left-1/2 flex -translate-x-1/2 items-center gap-2'>
+                    <div className='rounded-full bg-black/55 px-5 py-2 text-xs font-black uppercase tracking-[.3em] shadow-2xl backdrop-blur'>
+                        Barztyl · {seconds}s
+                    </div>
+                    {!soundOn && (
+                        <button type='button' onClick={() => { const v = videoRef.current; if (v) { v.muted = false; v.volume = 1; v.play().catch(() => undefined); setSoundOn(true); } }} className='rounded-full bg-blue-600 px-5 py-2 text-xs font-black uppercase tracking-widest text-white shadow-2xl'>
+                            🔊 Suara
+                        </button>
+                    )}
                 </div>
             </div>
         );
