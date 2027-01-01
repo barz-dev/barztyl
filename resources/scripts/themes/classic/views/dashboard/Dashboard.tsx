@@ -12,7 +12,7 @@ export default function Dashboard({ model, className }: ViewProps<'page.dashboar
     return (
         <PageStatus model={model} className={className}>
             <PageContentBlock title='Dashboard' className={className}>
-                <section className='relative mb-6 overflow-hidden border border-border bg-card shadow-xl' style={hero ? { backgroundImage: `linear-gradient(90deg, rgba(8,8,8,.9), rgba(8,8,8,.42) 58%, rgba(8,8,8,.12)), url(${hero})`, backgroundSize: 'cover', backgroundPosition: 'center' } : undefined}>
+                <section className='relative mb-6 overflow-hidden border border-border bg-card shadow-none' style={hero ? { backgroundImage: `linear-gradient(90deg, rgba(8,8,8,.82), rgba(8,8,8,.38) 62%, rgba(8,8,8,.08)), url(${hero})`, backgroundSize: 'cover', backgroundPosition: 'center' } : undefined}>
                     <div className='relative max-w-3xl px-6 py-10 text-white sm:px-10 sm:py-14'>
                         <p className='text-[11px] font-black uppercase tracking-[.38em] text-blue-300'>{name} / The Archive</p>
                         <h1 className='mt-3 text-4xl font-black uppercase leading-none tracking-tight sm:text-6xl'>{appearance?.welcome_title || `Welcome to ${name}`}<span className='text-blue-400'>_</span></h1>

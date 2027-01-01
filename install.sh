@@ -433,7 +433,28 @@ panel_goodbye() {
   brake 62
   output "Panel installation completed"
   output ""
-  if [[ "$ASSUME_SSL" == true && "$CONFIGURE_LETSENCRYPT" == false ]]; then
+  if [[ "$FQDN" == *.boxd.sh ]]; then
+    cat > "$config_file" <<EOF
+server {
+    listen 443;
+    listen 80;
+    server_name ${FQDN};
+    root ${PANEL_DIR}/public;
+    index index.php;
+    charset utf-8;
+    client_max_body_size 100m;
+    location / { try_files \$uri \$uri/ /index.php?\$query_string; }
+    location ^~ /assets/ { try_files \$uri =404; }
+    location ~ \.php\$ {
+        include snippets/fastcgi-php.conf;
+        fastcgi_pass unix:${socket};
+        fastcgi_param SCRIPT_FILENAME \$document_root\$fastcgi_script_name;
+        include fastcgi_params;
+    }
+    location ~ /\.(?!well-known).* { deny all; }
+}
+EOF
+  elif [[ "$ASSUME_SSL" == true && "$CONFIGURE_LETSENCRYPT" == false ]]; then
     output "You have opted in to use SSL, but not via Let's Encrypt automatically. Your panel will not work until SSL has been configured."
     output "Place your certificate at /etc/ssl/$FQDN.pem and its private key at /etc/ssl/$FQDN.key, then run nginx -t && systemctl restart nginx."
   else
@@ -451,9 +472,9 @@ panel_ui() {
   if [[ -d "$PANEL_DIR" ]]; then
     if [[ -f "$PANEL_DIR/.env" ]]; then
       warning "An existing Barztyl installation was detected."
-      printf '* Resume/finish this installation instead of reinstalling? (y/N): '
+      printf '* Resume/repair/update this installation instead of reinstalling? (Y/n): '
       local resume_answer; read -r resume_answer
-      if is_yes "$resume_answer"; then
+      if [[ -z "$resume_answer" ]] || is_yes "$resume_answer"; then
         panel_resume_ui
         return
       fi
@@ -764,7 +785,7 @@ EOF
   if [[ "$OS" == "ubuntu" || "$OS" == "debian" ]]; then
     ln -sfn "$config_file" "$enabled_dir/barztyl.conf"
   fi
-  if [[ "$ASSUME_SSL" == false && "$CONFIGURE_LETSENCRYPT" == false ]]; then
+  if [[ "$FQDN" == *.boxd.sh || ( "$ASSUME_SSL" == false && "$CONFIGURE_LETSENCRYPT" == false ) ]]; then
     nginx -t
     systemctl restart nginx
   fi
@@ -832,7 +853,12 @@ panel_resume_ui() {
   output "Resuming Barztyl installation in $PANEL_DIR"
   output "Updating Barztyl files..."
   git config --global --add safe.directory "$PANEL_DIR" || true
+  local before_sha after_sha
+  before_sha="$(git -C "$PANEL_DIR" rev-parse HEAD 2>/dev/null || true)"
   git -C "$PANEL_DIR" pull --ff-only
+  after_sha="$(git -C "$PANEL_DIR" rev-parse HEAD 2>/dev/null || true)"
+  PANEL_UPDATED=false
+  [[ "$before_sha" != "$after_sha" ]] && PANEL_UPDATED=true
   cd "$PANEL_DIR"
 
   if [[ -z "$EMAIL" ]] || ! valid_email "$EMAIL"; then
@@ -859,20 +885,27 @@ panel_resume_ui() {
     USER_EMAIL="$EMAIL"; USER_USERNAME="(existing)"; USER_FIRSTNAME="(existing)"; USER_LASTNAME="(existing)"; USER_PASSWORD=""
   fi
 
-  ask_firewall CONFIGURE_FIREWALL
-  if ! is_ip "$FQDN" && [[ "$FQDN" != "localhost" ]]; then
-    ask_letsencrypt
-    [[ "$CONFIGURE_LETSENCRYPT" == false ]] && ask_assume_ssl
+  if [[ "$FQDN" == *.boxd.sh ]]; then
+    CONFIGURE_FIREWALL=false
+    CONFIGURE_LETSENCRYPT=false
+    ASSUME_SSL=false
+    output "Detected boxd.sh proxy: HTTPS is terminated by boxd and forwarded as plain HTTP to port 443."
   else
-    warning "* Let's Encrypt will not be available for IP addresses."
-  fi
-  if [[ "$CONFIGURE_LETSENCRYPT" == true || "$ASSUME_SSL" == true ]]; then
-    verify_fqdn "$FQDN" || { error "Installation aborted."; exit 1; }
+    ask_firewall CONFIGURE_FIREWALL
+    if ! is_ip "$FQDN" && [[ "$FQDN" != "localhost" ]]; then
+      ask_letsencrypt
+      [[ "$CONFIGURE_LETSENCRYPT" == false ]] && ask_assume_ssl
+    else
+      warning "* Let's Encrypt will not be available for IP addresses."
+    fi
+    if [[ "$CONFIGURE_LETSENCRYPT" == true || "$ASSUME_SSL" == true ]]; then
+      verify_fqdn "$FQDN" || { error "Installation aborted."; exit 1; }
+    fi
   fi
   panel_summary
-  printf '\n* Resume configuration completed. Continue with installation? (y/N): '
+  printf '\n* Resume configuration completed. Continue with installation? (Y/n): '
   local confirm; read -r confirm
-  if is_yes "$confirm"; then
+  if [[ -z "$confirm" ]] || is_yes "$confirm"; then
     panel_resume_install "$user_count"
     PANEL_INSTALLED_IN_SESSION=true
     panel_goodbye
@@ -884,11 +917,20 @@ panel_resume_ui() {
 panel_resume_install() {
   local user_count="$1"
   output "Resuming installation.. this might take a while!"
-  panel_dependencies
+  if ! command -v nginx >/dev/null 2>&1 || ! command -v "$PHP_BIN" >/dev/null 2>&1 || ! command -v mariadb >/dev/null 2>&1 && ! command -v mysql >/dev/null 2>&1 || ! command -v node >/dev/null 2>&1; then
+    panel_dependencies
+  else
+    output "Dependencies already installed, skipping package installation."
+    systemctl enable --now "$CACHE_SERVICE" nginx mariadb cron 2>/dev/null || systemctl enable --now "$CACHE_SERVICE" nginx mariadb crond 2>/dev/null || true
+    if [[ "$OS" == "ubuntu" || "$OS" == "debian" ]]; then systemctl enable --now "php${PHP_VERSION}-fpm" || true; else systemctl enable --now php-fpm || true; fi
+  fi
   check_db_connection
   cd "$PANEL_DIR"
-  [[ -d vendor ]] || panel_composer_deps
-  [[ -f public/assets/manifest.json ]] || panel_composer_deps
+  if [[ ! -d vendor || ! -f public/assets/manifest.json || "${PANEL_UPDATED:-false}" == true ]]; then
+    panel_composer_deps
+  else
+    output "Panel files unchanged, skipping Composer/npm rebuild."
+  fi
   create_db_user "$MYSQL_USER" "$MYSQL_PASSWORD"
   create_database "$MYSQL_DB" "$MYSQL_USER"
   local app_url="http://$FQDN"
@@ -958,11 +1000,18 @@ wings_goodbye() {
   brake 70; echo
 }
 wings_ui() {
-  if [[ -d /etc/pterodactyl ]]; then
-    warning "The script has detected that you already have Pterodactyl wings on your system! You cannot run the script multiple times, it will fail!"
-    printf '* Are you sure you want to proceed? (y/N): '
-    local answer; read -r answer
-    is_yes "$answer" || { error "Installation aborted!"; exit 1; }
+  if [[ -x /usr/local/bin/wings && -f /etc/systemd/system/wings.service ]] && command -v docker >/dev/null 2>&1; then
+    success "Wings is already installed. Repairing service state instead of reinstalling."
+    systemctl daemon-reload
+    systemctl enable docker wings
+    systemctl start docker
+    if [[ -f /etc/pterodactyl/config.yml ]]; then
+      systemctl restart wings
+      success "Wings configuration found and service restarted."
+    else
+      warning "Wings is installed but /etc/pterodactyl/config.yml does not exist yet. Create a Location and Node in the panel, then copy/auto-deploy the node configuration."
+    fi
+    return 0
   fi
   welcome wings
   check_virt
@@ -1348,9 +1397,9 @@ execute_action() {
     wings) wings_ui ;;
     panel_wings)
       panel_ui
-      printf '* Installation of panel completed. Do you want to proceed to wings installation? (y/N): '
+      printf '* Installation of panel completed. Do you want to proceed to wings installation? (Y/n): '
       local answer; read -r answer
-      if is_yes "$answer"; then wings_ui; else error "Installation of wings aborted."; exit 1; fi
+      if [[ -z "$answer" ]] || is_yes "$answer"; then wings_ui; else error "Installation of wings aborted."; exit 1; fi
       ;;
     uninstall) uninstall_ui ;;
   esac
