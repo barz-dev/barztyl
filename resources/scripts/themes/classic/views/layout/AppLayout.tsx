@@ -3,6 +3,7 @@ import { useEffect, useState } from 'react';
 import { Avatar, DropdownMenu, Icon, PanelLink, SpinnerOverlay, Tooltip } from '@/sdk';
 import { Main, Slot, View, type AppLayoutLink, type AppLayoutModel, type ViewProps } from '@/sdk/theme';
 import { getBootstrapSiteSettings } from '@/bootstrap';
+import Splash from '@/components/barztyl/Splash';
 
 const navItemClass = [
     'flex h-full shrink-0 items-center px-3 sm:px-6 no-underline text-muted-foreground cursor-pointer',
@@ -105,12 +106,10 @@ export default function AppLayout({ model, className, children }: ViewProps<'lay
     const appearance = getBootstrapSiteSettings()?.appearance;
     const background = appearance?.background_url;
     const [showBackToTop, setShowBackToTop] = useState(false);
-    const [splash, setSplash] = useState(() => !sessionStorage.getItem('barztyl-splash'));
     const [hello, setHello] = useState(true);
     const [accent, setAccent] = useState(() => localStorage.getItem('barztyl-accent') || '#2563eb');
     useEffect(() => { document.documentElement.style.setProperty('--accent', accent); localStorage.setItem('barztyl-accent', accent); }, [accent]);
-    useEffect(() => { if (splash) return undefined; const t = setTimeout(() => setHello(false), 2500); return () => clearTimeout(t); }, [splash]);
-    const finishSplash = () => { setSplash(false); sessionStorage.setItem('barztyl-splash','1'); };
+    useEffect(() => { const t = setTimeout(() => setHello(false), 5700); return () => clearTimeout(t); }, []);
     useEffect(() => {
         const reduced = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
         const onScroll = () => setShowBackToTop(window.scrollY > 600);
@@ -152,8 +151,8 @@ export default function AppLayout({ model, className, children }: ViewProps<'lay
     }, []);
     return (
         <div className={className} style={background ? { backgroundImage: `linear-gradient(color-mix(in srgb, var(--background) 94%, transparent), color-mix(in srgb, var(--background) 97%, transparent)), url(${background})`, backgroundSize: 'cover', backgroundPosition: 'center top', backgroundRepeat: 'no-repeat', minHeight: '100vh' } : undefined}>
-            {splash && <div onAnimationEnd={finishSplash} className='barztyl-splash fixed inset-0 z-[100] flex items-center justify-center overflow-hidden bg-[#0a0c12] text-white'><img src={background || '/images/barztyl-anime-background.webp'} alt='' className='barztyl-splash-img absolute inset-0 h-full w-full object-cover opacity-60' /><div className='relative text-center'><img src='/images/barztyl-chibi.svg' alt='' className='mx-auto h-28 w-28' /><p className='mt-4 text-xs font-black uppercase tracking-[.4em] text-blue-400'>Barztyl</p><h1 className='mt-2 text-5xl font-black'>Domain Expansion_</h1><div className='mx-auto mt-6 h-1 w-48 overflow-hidden bg-white/20'><div className='barztyl-loading h-full bg-blue-500' /></div></div></div>}
-            {hello && !splash && <div className='fixed left-1/2 top-20 z-[90] -translate-x-1/2 border border-border bg-foreground px-5 py-3 font-black text-background shadow-xl'>Hello, {model.user.username} 👋</div>}
+            <Splash background={background} />
+            {hello && <div className='fixed left-1/2 top-20 z-[90] -translate-x-1/2 border border-border bg-foreground px-5 py-3 font-black text-background shadow-xl'>Hello, {model.user.username} 👋</div>}
             <NavigationBar model={model} />
             <Main>{children}</Main>
             <footer className='mx-auto flex w-full max-w-panel flex-wrap justify-between gap-2 px-4 pb-24 pt-8 text-[10px] font-black uppercase tracking-[.28em] text-muted-foreground sm:px-6 lg:pb-8'>
