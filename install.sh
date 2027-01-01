@@ -856,6 +856,14 @@ panel_letsencrypt() {
     success "The process of obtaining a Let's Encrypt certificate succeeded!"
   fi
 }
+
+ensure_splash_video() {
+  if [[ -f "$PANEL_DIR/public/videos/barztyl-splash.mp4.b64" ]]; then
+    mkdir -p "$PANEL_DIR/public/videos"
+    base64 -d "$PANEL_DIR/public/videos/barztyl-splash.mp4.b64" > "$PANEL_DIR/public/videos/barztyl-splash.mp4" 2>/dev/null || true
+  fi
+}
+
 panel_install() {
   output "Starting installation.. this might take a while!"
   panel_dependencies
@@ -870,6 +878,7 @@ panel_install() {
   create_db_user "$MYSQL_USER" "$MYSQL_PASSWORD"
   create_database "$MYSQL_DB" "$MYSQL_USER"
   configure_panel
+  ensure_splash_video
   panel_permissions
   panel_cron
   panel_queue
@@ -1026,6 +1035,7 @@ panel_resume_install() {
       --name-first="$USER_FIRSTNAME" --name-last="$USER_LASTNAME" \
       --password="$USER_PASSWORD" --admin=1
   fi
+  ensure_splash_video
   panel_permissions
   panel_cron
   panel_queue
