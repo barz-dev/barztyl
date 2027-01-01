@@ -509,10 +509,21 @@ panel_ui() {
 
   output "List of valid timezones here $(hyperlink "https://www.php.net/manual/en/timezones.php")"
   while [[ -z "$TIMEZONE" ]]; do
-    printf '* Select timezone [Europe/Stockholm]: '
+    printf '* Select timezone [Asia/Jakarta]: '
     local tz; read -r tz
-    tz="${tz:-Europe/Stockholm}"
-    if [[ "$tz" != *".."* && -f "/usr/share/zoneinfo/$tz" ]]; then
+    tz="${tz:-Asia/Jakarta}"
+    # Normalize common lowercase input.
+    case "$(printf '%s' "$tz" | tr '[:upper:]' '[:lower:]')" in
+      asia/jakarta) tz="Asia/Jakarta" ;;
+      asia/makassar) tz="Asia/Makassar" ;;
+      asia/jayapura) tz="Asia/Jayapura" ;;
+      europe/stockholm) tz="Europe/Stockholm" ;;
+      utc) tz="UTC" ;;
+    esac
+    # Minimal VPS images may not have tzdata installed yet, so do not rely
+    # only on /usr/share/zoneinfo. Accept standard Region/City names; PHP
+    # validates the final value during panel configuration.
+    if [[ "$tz" == "UTC" || "$tz" =~ ^[A-Za-z_]+(/[A-Za-z0-9_+-]+)+$ ]]; then
       TIMEZONE="$tz"
     else
       error "Invalid timezone. Try again."
