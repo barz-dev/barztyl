@@ -12,7 +12,8 @@ return new class extends Migration
     {
         Schema::create('global_chat_messages', function (Blueprint $table): void {
             $table->id();
-            $table->foreignId('user_id')->constrained()->cascadeOnDelete();
+            $table->unsignedInteger('user_id')->index();
+            $table->foreign('user_id')->references('id')->on('users')->cascadeOnDelete();
             $table->text('body');
             $table->timestamp('expires_at')->index();
             $table->timestamps();
