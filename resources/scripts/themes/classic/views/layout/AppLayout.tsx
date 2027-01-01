@@ -104,13 +104,13 @@ export default function AppLayout({ model, className, children }: ViewProps<'lay
     const appearance = getBootstrapSiteSettings()?.appearance;
     const background = appearance?.background_url;
     return (
-        <div className={className} style={background ? { backgroundImage: `linear-gradient(rgba(10,10,10,.72), rgba(10,10,10,.86)), url(${background})`, backgroundSize: 'cover', backgroundPosition: 'center', backgroundAttachment: 'fixed', minHeight: '100vh' } : undefined}>
+        <div className={className} style={background ? { backgroundImage: `linear-gradient(color-mix(in srgb, var(--background) 94%, transparent), color-mix(in srgb, var(--background) 97%, transparent)), url(${background})`, backgroundSize: 'cover', backgroundPosition: 'center top', backgroundRepeat: 'no-repeat', minHeight: '100vh' } : undefined}>
             <NavigationBar model={model} />
             <Main>{children}</Main>
             <footer className='mx-auto flex w-full max-w-panel flex-wrap justify-between gap-2 px-4 pb-24 pt-8 text-[10px] font-black uppercase tracking-[.28em] text-muted-foreground sm:px-6 lg:pb-8'>
                 <span>{appearance?.footer_text || 'BARZTYL — BUILT WITH CURIOSITY'}</span><span>Chat expires in 12H</span>
             </footer>
-            <nav className='fixed inset-x-3 bottom-3 z-50 grid grid-cols-4 border border-border bg-card/95 shadow-2xl backdrop-blur lg:hidden'>
+            <nav className='fixed inset-x-3 bottom-3 z-50 grid grid-cols-4 border border-border bg-card shadow-none lg:hidden'>
                 {model.links.map((link) => (
                     <PanelLink key={link.id} destination={link.destination} exact={link.exact} aria-label={`Mobile ${link.label}`} className='flex flex-col items-center gap-1 px-2 py-3 text-[10px] font-black uppercase tracking-wider text-muted-foreground no-underline data-[status=active]:text-blue-500'>
                         <LinkIcon link={link} user={model.user} />{link.id === 'account' ? 'Account' : link.label}
