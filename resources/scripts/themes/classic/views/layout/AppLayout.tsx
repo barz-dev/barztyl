@@ -1,4 +1,4 @@
-import { ArrowUp, Layers, LogOut, MessageCircle, Moon, Sun, UserCog } from 'lucide-react';
+import { ArrowUp, Bot, Layers, LogOut, MessageCircle, Moon, Sun, Trophy, UserCog } from 'lucide-react';
 import { useEffect, useState } from 'react';
 import { Avatar, DropdownMenu, Icon, PanelLink, SpinnerOverlay, Tooltip } from '@/sdk';
 import { Main, Slot, View, type AppLayoutLink, type AppLayoutModel, type ViewProps } from '@/sdk/theme';
@@ -23,7 +23,7 @@ function LinkIcon({ link, user }: { link: AppLayoutLink; user: AppLayoutModel['u
         );
     }
 
-    return <Icon icon={link.id === 'admin' ? UserCog : link.id === 'chat' ? MessageCircle : Layers} />;
+    return <Icon icon={link.id === 'admin' ? UserCog : link.id === 'chat' ? MessageCircle : link.id === 'leaderboard' ? Trophy : link.id === 'mcp' ? Bot : Layers} />;
 }
 
 /** Only rendered when the theme offers more than one scheme. */
@@ -105,6 +105,11 @@ export default function AppLayout({ model, className, children }: ViewProps<'lay
     const appearance = getBootstrapSiteSettings()?.appearance;
     const background = appearance?.background_url;
     const [showBackToTop, setShowBackToTop] = useState(false);
+    const [splash, setSplash] = useState(() => !sessionStorage.getItem('barztyl-splash'));
+    const [hello, setHello] = useState(true);
+    const [accent, setAccent] = useState(() => localStorage.getItem('barztyl-accent') || '#2563eb');
+    useEffect(() => { document.documentElement.style.setProperty('--accent', accent); localStorage.setItem('barztyl-accent', accent); }, [accent]);
+    useEffect(() => { const t1 = setTimeout(() => { setSplash(false); sessionStorage.setItem('barztyl-splash','1'); }, 1100); const t2 = setTimeout(() => setHello(false), 4200); return () => { clearTimeout(t1); clearTimeout(t2); }; }, []);
     useEffect(() => {
         const reduced = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
         const onScroll = () => setShowBackToTop(window.scrollY > 600);
@@ -146,6 +151,8 @@ export default function AppLayout({ model, className, children }: ViewProps<'lay
     }, []);
     return (
         <div className={className} style={background ? { backgroundImage: `linear-gradient(color-mix(in srgb, var(--background) 94%, transparent), color-mix(in srgb, var(--background) 97%, transparent)), url(${background})`, backgroundSize: 'cover', backgroundPosition: 'center top', backgroundRepeat: 'no-repeat', minHeight: '100vh' } : undefined}>
+            {splash && <div className='fixed inset-0 z-[100] flex flex-col items-center justify-center bg-[#0a0c12] text-white'><img src={background || '/images/barztyl-anime-background.webp'} alt='' className='absolute inset-0 h-full w-full object-cover opacity-50' /><div className='relative text-center'><p className='text-xs font-black uppercase tracking-[.4em] text-blue-400'>Barztyl</p><h1 className='mt-3 text-5xl font-black'>Domain Expansion_</h1><div className='mx-auto mt-6 h-1 w-48 overflow-hidden bg-white/20'><div className='barztyl-loading h-full bg-blue-500' /></div></div></div>}
+            {hello && !splash && <div className='fixed left-1/2 top-20 z-[90] -translate-x-1/2 border border-border bg-foreground px-5 py-3 font-black text-background shadow-xl'>Hello, {model.user.username} 👋</div>}
             <NavigationBar model={model} />
             <Main>{children}</Main>
             <footer className='mx-auto flex w-full max-w-panel flex-wrap justify-between gap-2 px-4 pb-24 pt-8 text-[10px] font-black uppercase tracking-[.28em] text-muted-foreground sm:px-6 lg:pb-8'>
@@ -158,6 +165,7 @@ export default function AppLayout({ model, className, children }: ViewProps<'lay
                     </PanelLink>
                 ))}
             </nav>
+            <div className='fixed bottom-24 left-4 z-50 hidden items-center gap-1 border border-border bg-card p-2 md:flex lg:bottom-6' aria-label='Accent color'>{['#2563eb','#dc2626','#16a34a','#9333ea','#ea580c','#0891b2'].map(c=><button key={c} type='button' aria-label={`Accent ${c}`} onClick={()=>setAccent(c)} className='h-4 w-4 border border-border' style={{background:c}} />)}</div>
             {showBackToTop && (
                 <button type='button' aria-label='Back to top' onClick={() => window.scrollTo({ top: 0, behavior: 'smooth' })} className='barztyl-magnetic fixed bottom-24 right-4 z-50 flex h-11 w-11 items-center justify-center border border-border bg-foreground text-background lg:bottom-6'>
                     <ArrowUp size={18} />

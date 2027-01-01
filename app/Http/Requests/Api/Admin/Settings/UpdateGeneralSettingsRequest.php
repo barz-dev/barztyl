@@ -38,6 +38,9 @@ class UpdateGeneralSettingsRequest extends AdminApiRequest
             'appearance.accent_color' => ['nullable', 'string', 'regex:/^#[0-9a-fA-F]{6}$/'],
             'appearance.footer_text' => ['nullable', 'string', 'max:191'],
             'appearance.chat_enabled' => ['nullable', 'in:true,false'],
+            'appearance.max_memory' => ['nullable','integer','min:0'],
+            'appearance.max_cpu' => ['nullable','integer','min:0'],
+            'appearance.max_disk' => ['nullable','integer','min:0'],
         ];
     }
 
@@ -73,6 +76,9 @@ class UpdateGeneralSettingsRequest extends AdminApiRequest
             'barztyl:appearance:accent_color' => $this->string('appearance.accent_color')->toString(),
             'barztyl:appearance:footer_text' => $this->string('appearance.footer_text')->toString(),
             'barztyl:appearance:chat_enabled' => $this->string('appearance.chat_enabled', 'true')->toString(),
+            'barztyl:appearance:max_memory' => (string) $this->integer('appearance.max_memory', 0),
+            'barztyl:appearance:max_cpu' => (string) $this->integer('appearance.max_cpu', 0),
+            'barztyl:appearance:max_disk' => (string) $this->integer('appearance.max_disk', 0),
         ];
     }
 }

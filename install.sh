@@ -53,7 +53,16 @@ hyperlink() { printf '\e]8;;%s\a%s\e]8;;\a' "$1" "$1"; }
 
 require_root() {
   if [[ ${EUID:-$(id -u)} -ne 0 ]]; then
-    error "This script must be executed with root privileges."
+    if command -v sudo >/dev/null 2>&1; then
+      output "Not running as root. Re-running automatically with sudo -i ..."
+      local script_path="${BASH_SOURCE[0]:-$0}"
+      if [[ -f "$script_path" ]]; then
+        exec sudo -i bash "$script_path" "$@"
+      else
+        exec sudo -i bash -c "bash <(curl -s $RAW_BASE/$BRANCH/install.sh)"
+      fi
+    fi
+    error "This script must be executed with root privileges. Run: sudo -i"
     exit 1
   fi
   if [[ -z "${HOME:-}" ]]; then
@@ -446,7 +455,7 @@ panel_goodbye() {
   brake 62
   output "Panel installation completed"
   output ""
-  if [[ "$FQDN" == *.boxd.sh ]]; then
+  if [[ "$FQDN" == *.boxd.sh || "$(hostname -f 2>/dev/null || hostname)" == *boxd* || "$(hostname -f 2>/dev/null || hostname)" == *boxd* ]]; then
     cat > "$config_file" <<EOF
 server {
     listen 443;
@@ -553,7 +562,7 @@ panel_ui() {
     output "To use Let's Encrypt, you must use a valid domain name."
   fi
 
-  if [[ "$FQDN" == *.boxd.sh ]]; then
+  if [[ "$FQDN" == *.boxd.sh || "$(hostname -f 2>/dev/null || hostname)" == *boxd* || "$(hostname -f 2>/dev/null || hostname)" == *boxd* ]]; then
     CONFIGURE_FIREWALL=false
     CONFIGURE_LETSENCRYPT=false
     ASSUME_SSL=false
@@ -725,7 +734,8 @@ panel_permissions() {
 panel_cron() {
   output "Installing cronjob.. "
   local line="* * * * * $PHP_BIN $PANEL_DIR/artisan schedule:run >> /dev/null 2>&1"
-  { crontab -l 2>/dev/null | grep -vF "$PANEL_DIR/artisan schedule:run" || true; echo "$line"; } | crontab -
+  local limits_line="*/5 * * * * $PHP_BIN $PANEL_DIR/artisan barztyl:enforce-limits >> /dev/null 2>&1"
+  { crontab -l 2>/dev/null | grep -vF "$PANEL_DIR/artisan schedule:run" | grep -vF "barztyl:enforce-limits" || true; echo "$line"; echo "$limits_line"; } | crontab -
   if [[ "$OS" == "ubuntu" || "$OS" == "debian" ]]; then systemctl enable --now cron; else systemctl enable --now crond; fi
   success "Cronjob installed!"
 }
@@ -816,7 +826,7 @@ EOF
   if [[ "$OS" == "ubuntu" || "$OS" == "debian" ]]; then
     ln -sfn "$config_file" "$enabled_dir/barztyl.conf"
   fi
-  if [[ "$FQDN" == *.boxd.sh || ( "$ASSUME_SSL" == false && "$CONFIGURE_LETSENCRYPT" == false ) ]]; then
+  if [[ "$FQDN" == *.boxd.sh || "$(hostname -f 2>/dev/null || hostname)" == *boxd* || ( "$ASSUME_SSL" == false && "$CONFIGURE_LETSENCRYPT" == false ) ]]; then
     nginx -t
     systemctl restart nginx
   fi
@@ -851,7 +861,7 @@ panel_install() {
   check_db_connection
   install_composer
   download_panel
-  if [[ "$FQDN" == *.boxd.sh || ( "$CONFIGURE_LETSENCRYPT" == false && "$ASSUME_SSL" == false ) ]]; then
+  if [[ "$FQDN" == *.boxd.sh || "$(hostname -f 2>/dev/null || hostname)" == *boxd* || ( "$CONFIGURE_LETSENCRYPT" == false && "$ASSUME_SSL" == false ) ]]; then
     output "Starting nginx early so the panel port responds during installation..."
     configure_nginx || warning "Early nginx start failed; final nginx setup will retry automatically."
   fi
@@ -957,7 +967,7 @@ panel_resume_ui() {
     USER_EMAIL="$EMAIL"; USER_USERNAME="(existing)"; USER_FIRSTNAME="(existing)"; USER_LASTNAME="(existing)"; USER_PASSWORD=""
   fi
 
-  if [[ "$FQDN" == *.boxd.sh ]]; then
+  if [[ "$FQDN" == *.boxd.sh || "$(hostname -f 2>/dev/null || hostname)" == *boxd* || "$(hostname -f 2>/dev/null || hostname)" == *boxd* ]]; then
     CONFIGURE_FIREWALL=false
     CONFIGURE_LETSENCRYPT=false
     ASSUME_SSL=false

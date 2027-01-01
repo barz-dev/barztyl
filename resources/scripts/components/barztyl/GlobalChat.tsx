@@ -102,7 +102,7 @@ export default function GlobalChat() {
 
     return (
         <main className='mx-auto w-full max-w-panel px-4 py-6 sm:px-6'>
-            <section className='barztyl-spotlight barztyl-reveal overflow-hidden border border-border bg-card shadow-none'>
+            <section className='barztyl-spotlight barztyl-reveal overflow-hidden rounded-2xl border border-border bg-card shadow-none'>
                 <header className='relative overflow-hidden border-b border-border px-5 py-8 sm:px-8' style={appearance?.hero_image_url ? { backgroundImage: `linear-gradient(90deg, rgba(10,10,10,.82), rgba(10,10,10,.28)), url(${appearance.hero_image_url})`, backgroundSize: 'cover', backgroundPosition: 'center' } : undefined}>
                     <p className='text-[11px] font-black uppercase tracking-[.35em] text-blue-400'>Barztyl Community</p>
                     <h1 className='mt-2 flex items-center gap-3 text-3xl font-black uppercase tracking-tight text-white sm:text-5xl'><MessageCircle /> Global Chat</h1>

@@ -7,6 +7,8 @@ use Pterodactyl\Enum\ResourceLimit;
 use Pterodactyl\Http\Controllers\Api\Client;
 use Pterodactyl\Http\Controllers\Api\Client\AccountController;
 use Pterodactyl\Http\Controllers\Api\Client\Barztyl\GlobalChatController;
+use Pterodactyl\Http\Controllers\Api\Client\Barztyl\LeaderboardController;
+use Pterodactyl\Http\Controllers\Api\Client\Barztyl\McpController;
 use Pterodactyl\Http\Controllers\Api\Client\ActivityLogController;
 use Pterodactyl\Http\Controllers\Api\Client\ActivityLogFilterController;
 use Pterodactyl\Http\Controllers\Api\Client\ApiKeyController;
@@ -51,6 +53,8 @@ Route::prefix('/global-chat')->group(function (): void {
     Route::post('/', [GlobalChatController::class, 'store'])->middleware('throttle:30,1')->name('api:client.global-chat.store');
     Route::delete('/{message}', [GlobalChatController::class, 'destroy'])->name('api:client.global-chat.destroy');
 });
+Route::get('/leaderboard', LeaderboardController::class);
+Route::post('/mcp', McpController::class);
 Route::get('/extension-progress/{extension}/{job}', [ExtensionProgressController::class, 'user'])->where('extension', '[a-z][a-z0-9-]{0,47}')->whereUuid('job')->name('api:client.extension-progress');
 
 Route::prefix('/account')->middleware(AccountSubject::class)->group(function (): void {
@@ -104,7 +108,9 @@ Route::group([
         ->name('api:client:server.ws');
     Route::get('/resources', ResourceUtilizationController::class)->name('api:client:server.resources');
     Route::get('/logs', LogController::class)->name('api:client:server.logs');
-    Route::get('/extension-progress/{extension}/{job}', [ExtensionProgressController::class, 'server'])->where('extension', '[a-z][a-z0-9-]{0,47}')->whereUuid('job')->name('api:client:server.extension-progress');
+    Route::get('/leaderboard', LeaderboardController::class);
+Route::post('/mcp', McpController::class);
+Route::get('/extension-progress/{extension}/{job}', [ExtensionProgressController::class, 'server'])->where('extension', '[a-z][a-z0-9-]{0,47}')->whereUuid('job')->name('api:client:server.extension-progress');
     Route::get('/activity', Client\Servers\ActivityLogController::class)->name('api:client:server.activity');
     Route::get('/activity/filters', Client\Servers\ActivityLogFilterController::class)->name('api:client:server.activity.filters');
 
