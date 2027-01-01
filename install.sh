@@ -37,6 +37,8 @@ TIMEZONE=""; EMAIL=""; TELEMETRY="true"
 USER_EMAIL=""; USER_USERNAME=""; USER_FIRSTNAME=""; USER_LASTNAME=""; USER_PASSWORD=""
 ASSUME_SSL=false; CONFIGURE_LETSENCRYPT=false; CONFIGURE_FIREWALL=false
 PANEL_INSTALLED_IN_SESSION=false
+USER_MODE=false
+BARZTYL_PORT="${BARZTYL_PORT:-8000}"
 
 # Wings answers
 INSTALL_MARIADB=false; WINGS_FQDN=""; WINGS_EMAIL=""
@@ -102,7 +104,7 @@ systemctl() {
 
 require_root() {
   if [[ ${EUID:-$(id -u)} -ne 0 ]]; then
-    if command -v sudo >/dev/null 2>&1; then
+    if command -v sudo >/dev/null 2>&1 && sudo -v 2>/dev/null; then
       output "Not running as root. Re-running automatically with sudo -i ..."
       local script_path="${BASH_SOURCE[0]:-$0}"
       if [[ -f "$script_path" ]]; then
@@ -111,8 +113,13 @@ require_root() {
         exec sudo -i bash -c "bash <(curl -s $RAW_BASE/$BRANCH/install.sh)"
       fi
     fi
-    error "This script must be executed with root privileges. Run: sudo -i"
-    exit 1
+    warning "No root/sudo available. Switching to container user mode (panel in $HOME/barztyl, SQLite, PHP built-in server, no systemd/nginx/MariaDB/Redis)."
+    USER_MODE=true
+    PANEL_DIR="$HOME/barztyl"
+    LOG_PATH="$HOME/.barztyl-installer.log"
+    PHP_BIN="$(command -v php8.3 || command -v php || echo php)"
+    WEB_USER="$(id -un)"
+    CONFIGURE_FIREWALL=false; CONFIGURE_LETSENCRYPT=false; ASSUME_SSL=false
   fi
   if [[ -z "${HOME:-}" ]]; then
     error "HOME must be set before running this script."
@@ -603,11 +610,11 @@ panel_ui() {
     output "To use Let's Encrypt, you must use a valid domain name."
   fi
 
-  if [[ "$FQDN" == *.boxd.sh || "$(hostname -f 2>/dev/null || hostname)" == *boxd* || "$(hostname -f 2>/dev/null || hostname)" == *boxd* ]]; then
+  if [[ "$USER_MODE" == true || "$FQDN" == *.boxd.sh || "$(hostname -f 2>/dev/null || hostname)" == *boxd* ]]; then
     CONFIGURE_FIREWALL=false
     CONFIGURE_LETSENCRYPT=false
     ASSUME_SSL=false
-    output "Detected boxd.sh proxy: HTTPS is terminated by boxd and forwarded as plain HTTP to port 443."
+    output "Container/boxd mode: firewall and Let's Encrypt skipped. Detected boxd.sh proxy: HTTPS is terminated by boxd and forwarded as plain HTTP to port 443."
   else
     ask_firewall CONFIGURE_FIREWALL
     if [[ "$ssl_available" == true ]]; then
@@ -916,7 +923,73 @@ ensure_splash_video() {
   fi
 }
 
+
+user_panel_install() {
+  output "Container user mode: installing panel without root/systemd..."
+  local missing=()
+  for cmd in git curl unzip; do command -v "$cmd" >/dev/null 2>&1 || missing+=("$cmd"); done
+  command -v "$PHP_BIN" >/dev/null 2>&1 || missing+=("php8.3/php")
+  command -v node >/dev/null 2>&1 || missing+=("node")
+  command -v npm >/dev/null 2>&1 || missing+=("npm")
+  if [[ ${#missing[@]} -gt 0 ]]; then
+    error "Container user mode needs these already installed (no root to apt install): ${missing[*]}"
+    error "Ask the container provider to include PHP 8.3, Node 22, git, curl, unzip, or use a root VPS for the full installer."
+    exit 1
+  fi
+  mkdir -p "$HOME/.local/bin"
+  if [[ ! -f "$HOME/.local/bin/composer.phar" ]]; then
+    curl -fsSL https://getcomposer.org/installer | "$PHP_BIN" -- --2 --install-dir="$HOME/.local/bin" --filename=composer.phar
+  fi
+  if [[ -d "$PANEL_DIR/.git" ]]; then
+    git -C "$PANEL_DIR" pull --ff-only || { git -C "$PANEL_DIR" fetch origin "$BRANCH" && git -C "$PANEL_DIR" reset --hard "origin/$BRANCH"; }
+  else
+    git clone --branch "$BRANCH" --depth 1 "$REPO_URL" "$PANEL_DIR"
+  fi
+  cd "$PANEL_DIR"
+  [[ -f .env ]] || cp .env.example .env
+  mkdir -p database storage/framework/cache storage/framework/sessions storage/framework/views bootstrap/cache
+  touch database/database.sqlite
+  "$PHP_BIN" "$HOME/.local/bin/composer.phar" install --no-dev --optimize-autoloader
+  npm ci --include=dev || npm install --include=dev
+  npm run build
+  local app_url="http://$FQDN"
+  [[ "$FQDN" == *.boxd.sh ]] && app_url="https://$FQDN"
+  sed -i \
+    -e "s@^APP_URL=.*@APP_URL=$app_url@" \
+    -e "s@^APP_TIMEZONE=.*@APP_TIMEZONE=$TIMEZONE@" \
+    -e "s@^DB_CONNECTION=.*@DB_CONNECTION=sqlite@" \
+    -e "s@^DB_DATABASE=.*@DB_DATABASE=$PANEL_DIR/database/database.sqlite@" \
+    -e "s@^CACHE_STORE=.*@CACHE_STORE=file@" \
+    -e "s@^CACHE_DRIVER=.*@CACHE_DRIVER=file@" \
+    -e "s@^SESSION_DRIVER=.*@SESSION_DRIVER=file@" \
+    -e "s@^QUEUE_CONNECTION=.*@QUEUE_CONNECTION=sync@" \
+    -e "s@^APP_SERVICE_AUTHOR=.*@APP_SERVICE_AUTHOR=$EMAIL@" .env
+  grep -q '^APP_KEY=base64:' .env || "$PHP_BIN" artisan key:generate --force
+  "$PHP_BIN" artisan migrate --seed --force
+  local user_count
+  user_count="$("$PHP_BIN" artisan tinker --execute='echo \Pterodactyl\Models\User::count();' 2>/dev/null | tail -n1 || echo 0)"
+  if [[ "$user_count" == "0" && -n "$USER_EMAIL" ]]; then
+    "$PHP_BIN" artisan p:user:make --email="$USER_EMAIL" --username="$USER_USERNAME" --name-first="$USER_FIRSTNAME" --name-last="$USER_LASTNAME" --password="$USER_PASSWORD" --admin=1 || true
+  fi
+  ensure_splash_video
+  "$PHP_BIN" artisan optimize:clear || true
+  cat > "$HOME/start-barztyl.sh" <<EOS
+#!/usr/bin/env bash
+cd "$PANEL_DIR"
+pkill -f "artisan serve.*--port=$BARZTYL_PORT" 2>/dev/null || true
+nohup "$PHP_BIN" artisan serve --host=0.0.0.0 --port=$BARZTYL_PORT > "$HOME/barztyl-panel.log" 2>&1 &
+echo "Barztyl running on port $BARZTYL_PORT (log: $HOME/barztyl-panel.log)"
+EOS
+  chmod +x "$HOME/start-barztyl.sh"
+  bash "$HOME/start-barztyl.sh"
+  sleep 3
+  curl -fsS -o /dev/null --max-time 10 "http://127.0.0.1:$BARZTYL_PORT/" && success "Panel health check passed on port $BARZTYL_PORT." || warning "Panel started but health check failed; see $HOME/barztyl-panel.log"
+  output "Container user mode done. Panel: $app_url (port $BARZTYL_PORT). Restart anytime: bash ~/start-barztyl.sh"
+  warning "Wings/Docker cannot run without root/privileged container; panel-only mode installed."
+}
+
 panel_install() {
+  if [[ "$USER_MODE" == true ]]; then user_panel_install; return; fi
   output "Starting installation.. this might take a while!"
   panel_dependencies
   check_db_connection
@@ -1061,6 +1134,7 @@ panel_resume_ui() {
   fi
 }
 panel_resume_install() {
+  if [[ "$USER_MODE" == true ]]; then user_panel_install; return; fi
   local user_count="$1"
   output "Resuming installation.. this might take a while!"
   if ! command -v nginx >/dev/null 2>&1 || ! command -v "$PHP_BIN" >/dev/null 2>&1 || ! command -v mariadb >/dev/null 2>&1 && ! command -v mysql >/dev/null 2>&1 || ! command -v node >/dev/null 2>&1; then
@@ -1405,6 +1479,7 @@ configure_dbhost() {
   success "MySQL configured!"
 }
 wings_install() {
+  if [[ "$USER_MODE" == true ]]; then warning "Wings/Docker need root or a privileged container. Skipping Wings in container user mode; panel-only mode is ready."; return 0; fi
   output "Installing pterodactyl wings.."
   wings_dependencies
   download_wings
