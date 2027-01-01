@@ -260,8 +260,21 @@ update_repos() {
 }
 install_packages() {
   case "$OS" in
-    ubuntu|debian) apt-get install -y "$@" ;;
-    rocky|almalinux) dnf install -y "$@" ;;
+    ubuntu|debian)
+      apt-get install -y "$@" || {
+        warning "Package installation failed. Repairing apt state and retrying once..."
+        apt-get install -f -y || true
+        apt-get update -y || true
+        apt-get install -y "$@"
+      }
+      ;;
+    rocky|almalinux)
+      dnf install -y "$@" || {
+        warning "Package installation failed. Cleaning dnf metadata and retrying once..."
+        dnf clean all || true
+        dnf install -y "$@"
+      }
+      ;;
   esac
 }
 
@@ -472,12 +485,16 @@ panel_ui() {
   if [[ -d "$PANEL_DIR" ]]; then
     if [[ -f "$PANEL_DIR/.env" ]]; then
       warning "An existing Barztyl installation was detected."
-      printf '* Resume/repair/update this installation instead of reinstalling? (Y/n): '
+      output "[1] Resume / repair / update (keep credentials and data)"
+      output "[2] Reinstall fresh (reset database and enter new credentials)"
+      output "[3] Cancel"
+      printf '* Choose 1-3 [1]: '
       local resume_answer; read -r resume_answer
-      if [[ -z "$resume_answer" ]] || is_yes "$resume_answer"; then
-        panel_resume_ui
-        return
-      fi
+      case "${resume_answer:-1}" in
+        1) panel_resume_ui; return ;;
+        2) panel_reinstall; return ;;
+        *) error "Installation aborted."; exit 1 ;;
+      esac
     fi
     error "An existing Panel installation was detected. This script only supports fresh installations."
     output "You can remove existing installations by running the uninstall script."
@@ -666,11 +683,18 @@ download_panel() {
 panel_composer_deps() {
   output "Installing composer dependencies.."
   export COMPOSER_ALLOW_SUPERUSER=1
-  "$PHP_BIN" /usr/local/bin/composer install --no-dev --optimize-autoloader
+  "$PHP_BIN" /usr/local/bin/composer install --no-dev --optimize-autoloader || {
+    warning "Composer install failed. Clearing cache and retrying..."
+    "$PHP_BIN" /usr/local/bin/composer clear-cache || true
+    "$PHP_BIN" /usr/local/bin/composer install --no-dev --optimize-autoloader
+  }
   "$PHP_BIN" /usr/local/bin/composer check-platform-reqs --no-dev
   success "Installed composer dependencies!"
   output "Building Barztyl frontend.."
-  npm ci --include=dev
+  npm ci --include=dev || {
+    warning "npm ci is not supported by the current lockfile/state. Falling back to npm install..."
+    npm install --include=dev
+  }
   npm run build
   success "Built Panel frontend!"
 }
@@ -845,6 +869,34 @@ env_value() {
   value="${value%\"}"; value="${value#\"}"; value="${value%\'}"; value="${value#\'}"
   printf '%s' "$value"
 }
+
+panel_reinstall() {
+  warning "Fresh reinstall will delete the existing Barztyl database, admin account, panel files, queue service, cron job and nginx site."
+  printf '* Type REINSTALL to continue: '
+  local confirm; read -r confirm
+  [[ "$confirm" == "REINSTALL" ]] || { error "Reinstall aborted."; exit 1; }
+  local old_db old_user backup
+  old_db="$(env_value DB_DATABASE)"; old_user="$(env_value DB_USERNAME)"
+  backup="/root/barztyl-env-backup-$(date +%Y%m%d-%H%M%S)"
+  cp "$PANEL_DIR/.env" "$backup" || true
+  output "Old .env backed up to $backup"
+  disable_service barztyl-queue || true
+  rm -f /etc/systemd/system/barztyl-queue.service
+  systemctl daemon-reload || true
+  if check_db_connection; then
+    [[ -n "$old_db" ]] && mariadb_cmd -u root -e "DROP DATABASE IF EXISTS \`$old_db\`;" || true
+    [[ -n "$old_user" ]] && mariadb_cmd -u root -e "DROP USER IF EXISTS '$old_user'@'127.0.0.1'; FLUSH PRIVILEGES;" || true
+  else
+    warning "Could not connect to MariaDB as root; database reset skipped. Fresh install will reuse/reset credentials during setup."
+  fi
+  { crontab -l 2>/dev/null | grep -vF "$PANEL_DIR/artisan schedule:run" || true; } | crontab - || true
+  rm -rf "$PANEL_DIR"
+  rm -f /etc/nginx/sites-enabled/barztyl.conf /etc/nginx/sites-available/barztyl.conf /etc/nginx/conf.d/barztyl.conf
+  nginx -t && systemctl restart nginx || true
+  success "Old panel removed. Starting fresh installation; enter new credentials."
+  panel_ui
+}
+
 panel_resume_ui() {
   welcome panel
   check_arch_panel
@@ -1137,7 +1189,15 @@ wings_dependencies() {
     fi
   fi
   update_repos
-  install_packages docker-ce docker-ce-cli containerd.io
+  if ! install_packages docker-ce docker-ce-cli containerd.io; then
+    warning "Docker CE installation failed. Falling back to distro Docker packages..."
+    if [[ "$OS" == "ubuntu" || "$OS" == "debian" ]]; then
+      apt-get install -f -y || true
+      install_packages docker.io containerd runc
+    else
+      install_packages docker containerd runc || install_packages podman
+    fi
+  fi
   [[ "$INSTALL_MARIADB" == true ]] && install_packages mariadb-server
   [[ "$CONFIGURE_LETSENCRYPT" == true ]] && install_packages certbot
   systemctl enable --now docker

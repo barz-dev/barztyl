@@ -1,4 +1,5 @@
-import { Layers, LogOut, MessageCircle, Moon, Sun, UserCog } from 'lucide-react';
+import { ArrowUp, Layers, LogOut, MessageCircle, Moon, Sun, UserCog } from 'lucide-react';
+import { useEffect, useState } from 'react';
 import { Avatar, DropdownMenu, Icon, PanelLink, SpinnerOverlay, Tooltip } from '@/sdk';
 import { Main, Slot, View, type AppLayoutLink, type AppLayoutModel, type ViewProps } from '@/sdk/theme';
 import { getBootstrapSiteSettings } from '@/bootstrap';
@@ -57,7 +58,7 @@ function SchemeMenu({
 
 function NavigationBar({ model }: { model: AppLayoutModel }) {
     return (
-        <div className='w-full bg-background shadow-md overflow-x-auto scrollbar-none [&::-webkit-scrollbar]:hidden'>
+        <div className='sticky top-0 z-40 w-full border-b border-border bg-background/95 shadow-none overflow-x-auto scrollbar-none [&::-webkit-scrollbar]:hidden'>
             <SpinnerOverlay visible={model.signingOut} />
             <div className='mx-auto flex h-14 w-full max-w-panel items-center'>
                 <div id='logo' className='flex-1 min-w-0'>
@@ -103,6 +104,46 @@ function NavigationBar({ model }: { model: AppLayoutModel }) {
 export default function AppLayout({ model, className, children }: ViewProps<'layout.app'>) {
     const appearance = getBootstrapSiteSettings()?.appearance;
     const background = appearance?.background_url;
+    const [showBackToTop, setShowBackToTop] = useState(false);
+    useEffect(() => {
+        const reduced = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+        const onScroll = () => setShowBackToTop(window.scrollY > 600);
+        onScroll();
+        window.addEventListener('scroll', onScroll, { passive: true });
+        const cleanups: Array<() => void> = [() => window.removeEventListener('scroll', onScroll)];
+        if (!reduced && window.matchMedia('(hover: hover)').matches) {
+            document.querySelectorAll<HTMLElement>('.barztyl-magnetic, .barztyl-tilt, .barztyl-spotlight').forEach((el) => {
+                const move = (event: MouseEvent) => {
+                    const rect = el.getBoundingClientRect();
+                    const x = event.clientX - rect.left;
+                    const y = event.clientY - rect.top;
+                    el.style.setProperty('--mx', `${x}px`);
+                    el.style.setProperty('--my', `${y}px`);
+                    if (el.classList.contains('barztyl-magnetic')) {
+                        el.style.transform = `translate(${(x - rect.width / 2) * 0.12}px, ${(y - rect.height / 2) * 0.18}px)`;
+                    }
+                    if (el.classList.contains('barztyl-tilt')) {
+                        el.style.transform = `perspective(900px) rotateX(${((y / rect.height) - 0.5) * -2}deg) rotateY(${((x / rect.width) - 0.5) * 2}deg)`;
+                    }
+                };
+                const leave = () => { el.style.transform = ''; };
+                el.addEventListener('mousemove', move);
+                el.addEventListener('mouseleave', leave);
+                cleanups.push(() => { el.removeEventListener('mousemove', move); el.removeEventListener('mouseleave', leave); });
+            });
+        }
+        const reveal = document.querySelectorAll<HTMLElement>('.barztyl-reveal');
+        if (reduced || !('IntersectionObserver' in window)) {
+            reveal.forEach((el) => el.classList.add('is-visible'));
+        } else {
+            const observer = new IntersectionObserver((entries) => entries.forEach((entry) => {
+                if (entry.isIntersecting) { entry.target.classList.add('is-visible'); observer.unobserve(entry.target); }
+            }), { threshold: 0.08 });
+            reveal.forEach((el) => observer.observe(el));
+            cleanups.push(() => observer.disconnect());
+        }
+        return () => cleanups.forEach((fn) => fn());
+    }, []);
     return (
         <div className={className} style={background ? { backgroundImage: `linear-gradient(color-mix(in srgb, var(--background) 94%, transparent), color-mix(in srgb, var(--background) 97%, transparent)), url(${background})`, backgroundSize: 'cover', backgroundPosition: 'center top', backgroundRepeat: 'no-repeat', minHeight: '100vh' } : undefined}>
             <NavigationBar model={model} />
@@ -117,6 +158,11 @@ export default function AppLayout({ model, className, children }: ViewProps<'lay
                     </PanelLink>
                 ))}
             </nav>
+            {showBackToTop && (
+                <button type='button' aria-label='Back to top' onClick={() => window.scrollTo({ top: 0, behavior: 'smooth' })} className='barztyl-magnetic fixed bottom-24 right-4 z-50 flex h-11 w-11 items-center justify-center border border-border bg-foreground text-background lg:bottom-6'>
+                    <ArrowUp size={18} />
+                </button>
+            )}
         </div>
     );
 }
