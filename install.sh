@@ -737,6 +737,16 @@ download_panel() {
   cp .env.example .env
   success "Downloaded Barztyl panel files!"
 }
+
+build_frontend() {
+  if npm run build; then return 0; fi
+  warning "Frontend build failed (likely low container memory). Retrying with low-memory Node settings..."
+  NODE_OPTIONS="--max-old-space-size=768" CI=true npm run build || {
+    warning "Retrying once more with 512MB heap..."
+    NODE_OPTIONS="--max-old-space-size=512" CI=true npm run build
+  }
+}
+
 panel_composer_deps() {
   output "Installing composer dependencies.."
   export COMPOSER_ALLOW_SUPERUSER=1
@@ -752,7 +762,7 @@ panel_composer_deps() {
     warning "npm ci is not supported by the current lockfile/state. Falling back to npm install..."
     npm install --include=dev
   }
-  npm run build
+  build_frontend
   success "Built Panel frontend!"
 }
 configure_panel() {
@@ -951,7 +961,7 @@ user_panel_install() {
   touch database/database.sqlite
   "$PHP_BIN" "$HOME/.local/bin/composer.phar" install --no-dev --optimize-autoloader
   npm ci --include=dev || npm install --include=dev
-  npm run build
+  build_frontend
   local app_url="http://$FQDN"
   [[ "$FQDN" == *.boxd.sh ]] && app_url="https://$FQDN"
   sed -i \
