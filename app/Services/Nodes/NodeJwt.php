@@ -37,7 +37,11 @@ final readonly class NodeJwt
         $audience = $node->getConnectionAddress();
         throw_if($audience === '', InvalidArgumentException::class, 'Cannot generate a JWT for a node with an empty connection address.');
 
-        $issuer = config()->string('app.url');
+        // Same-machine Wings config uses remote http://127.0.0.1 to bypass
+        // public proxies, and Wings validates the JWT issuer against it.
+        $issuer = in_array($node->fqdn, ['127.0.0.1', 'localhost', '::1'], true)
+            ? 'http://127.0.0.1'
+            : config()->string('app.url');
         throw_if($issuer === '', InvalidArgumentException::class, 'Cannot generate a JWT without an application URL.');
 
         $config = Configuration::forSymmetricSigner(new Sha256, InMemory::plainText($key));
