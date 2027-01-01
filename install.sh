@@ -536,13 +536,20 @@ panel_ui() {
     output "To use Let's Encrypt, you must use a valid domain name."
   fi
 
-  ask_firewall CONFIGURE_FIREWALL
-  if [[ "$ssl_available" == true ]]; then
-    ask_letsencrypt
-    [[ "$CONFIGURE_LETSENCRYPT" == false ]] && ask_assume_ssl
-  fi
-  if [[ "$CONFIGURE_LETSENCRYPT" == true || "$ASSUME_SSL" == true ]]; then
-    verify_fqdn "$FQDN" || { error "Installation aborted."; exit 1; }
+  if [[ "$FQDN" == *.boxd.sh ]]; then
+    CONFIGURE_FIREWALL=false
+    CONFIGURE_LETSENCRYPT=false
+    ASSUME_SSL=false
+    output "Detected boxd.sh proxy: HTTPS is terminated by boxd and forwarded as plain HTTP to port 443."
+  else
+    ask_firewall CONFIGURE_FIREWALL
+    if [[ "$ssl_available" == true ]]; then
+      ask_letsencrypt
+      [[ "$CONFIGURE_LETSENCRYPT" == false ]] && ask_assume_ssl
+    fi
+    if [[ "$CONFIGURE_LETSENCRYPT" == true || "$ASSUME_SSL" == true ]]; then
+      verify_fqdn "$FQDN" || { error "Installation aborted."; exit 1; }
+    fi
   fi
   ask_telemetry
   panel_summary
@@ -670,7 +677,7 @@ panel_composer_deps() {
 configure_panel() {
   output "Configuring environment.."
   local app_url="http://$FQDN"
-  [[ "$ASSUME_SSL" == true || "$CONFIGURE_LETSENCRYPT" == true ]] && app_url="https://$FQDN"
+  [[ "$ASSUME_SSL" == true || "$CONFIGURE_LETSENCRYPT" == true || "$FQDN" == *.boxd.sh ]] && app_url="https://$FQDN"
   "$PHP_BIN" artisan key:generate --force
   "$PHP_BIN" artisan p:environment:setup \
     --author="$EMAIL" --url="$app_url" --timezone="$TIMEZONE" \
@@ -934,7 +941,7 @@ panel_resume_install() {
   create_db_user "$MYSQL_USER" "$MYSQL_PASSWORD"
   create_database "$MYSQL_DB" "$MYSQL_USER"
   local app_url="http://$FQDN"
-  [[ "$ASSUME_SSL" == true || "$CONFIGURE_LETSENCRYPT" == true ]] && app_url="https://$FQDN"
+  [[ "$ASSUME_SSL" == true || "$CONFIGURE_LETSENCRYPT" == true || "$FQDN" == *.boxd.sh ]] && app_url="https://$FQDN"
   sed -i "s@^APP_URL=.*@APP_URL=$app_url@" .env
   "$PHP_BIN" artisan migrate --seed --force
   if [[ "$user_count" == "0" ]]; then
