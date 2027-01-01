@@ -64,7 +64,7 @@ class WebsocketController extends ClientApiController
             claims: ['server_uuid' => $server->uuid, 'permissions' => $permissions],
         );
 
-        $socket = str_replace(['https://', 'http://'], ['wss://', 'ws://'], $node->getConnectionAddress());
+        $socket = str_replace(['https://', 'http://'], ['wss://', 'ws://'], $node->getPublicConnectionAddress());
 
         return new JsonResponse([
             'data' => [

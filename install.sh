@@ -783,6 +783,10 @@ server {
     ssl_certificate /etc/ssl/${FQDN}.pem;
     ssl_certificate_key /etc/ssl/${FQDN}.key;
     ssl_protocols TLSv1.2 TLSv1.3;
+    location ^~ /api/servers/ { proxy_pass http://127.0.0.1:8080; proxy_http_version 1.1; proxy_set_header Upgrade \$http_upgrade; proxy_set_header Connection "upgrade"; proxy_set_header Host \$host; proxy_read_timeout 86400; }
+    location = /api/system { proxy_pass http://127.0.0.1:8080; proxy_set_header Host \$host; }
+    location ^~ /upload/ { proxy_pass http://127.0.0.1:8080; proxy_set_header Host \$host; client_max_body_size 0; }
+    location ^~ /download/ { proxy_pass http://127.0.0.1:8080; proxy_set_header Host \$host; }
     location / { try_files \$uri \$uri/ /index.php?\$query_string; }
     location ^~ /assets/ { try_files \$uri =404; }
     location ~ \.php\$ {
@@ -804,6 +808,10 @@ server {
     index index.php;
     charset utf-8;
     client_max_body_size 100m;
+    location ^~ /api/servers/ { proxy_pass http://127.0.0.1:8080; proxy_http_version 1.1; proxy_set_header Upgrade \$http_upgrade; proxy_set_header Connection "upgrade"; proxy_set_header Host \$host; proxy_read_timeout 86400; }
+    location = /api/system { proxy_pass http://127.0.0.1:8080; proxy_set_header Host \$host; }
+    location ^~ /upload/ { proxy_pass http://127.0.0.1:8080; proxy_set_header Host \$host; client_max_body_size 0; }
+    location ^~ /download/ { proxy_pass http://127.0.0.1:8080; proxy_set_header Host \$host; }
     location / { try_files \$uri \$uri/ /index.php?\$query_string; }
     location ^~ /assets/ { try_files \$uri =404; }
     location ~ \.php\$ {

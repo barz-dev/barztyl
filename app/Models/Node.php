@@ -105,6 +105,20 @@ class Node extends Model implements Identifiable
     }
 
     /**
+     * Browser-facing Wings address. Same-machine nodes use loopback for
+     * panel-to-Wings traffic, but browsers cannot connect to the server's
+     * 127.0.0.1, so route them through the panel domain (nginx proxies the
+     * Wings websocket/upload/download paths to 127.0.0.1:8080).
+     */
+    public function getPublicConnectionAddress(): string
+    {
+        if (in_array($this->fqdn, ['127.0.0.1', 'localhost', '::1'], true)) {
+            return mb_rtrim((string) config('app.url'), '/');
+        }
+        return $this->getConnectionAddress();
+    }
+
+    /**
      * @return NodeConfiguration the wings configuration blob for this node
      */
     public function getConfiguration(): array
