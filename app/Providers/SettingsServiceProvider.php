@@ -45,6 +45,9 @@ class SettingsServiceProvider extends ServiceProvider
         'barztyl:appearance:accent_color',
         'barztyl:appearance:footer_text',
         'barztyl:appearance:chat_enabled',
+        'barztyl:appearance:max_memory',
+        'barztyl:appearance:max_cpu',
+        'barztyl:appearance:max_disk',
     ];
 
     /**

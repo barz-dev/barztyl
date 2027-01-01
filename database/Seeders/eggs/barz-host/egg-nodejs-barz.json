@@ -1,0 +1,94 @@
+{
+  "_comment": "Barz Host egg",
+  "meta": {
+    "version": "PTDL_v2",
+    "update_url": null
+  },
+  "name": "nodejs barz🚀",
+  "author": "barz@barz.web.id",
+  "description": "Barz Host Node.js egg",
+  "features": null,
+  "docker_images": {
+    "ghcr.io/parkervcp/yolks:nodejs_24": "ghcr.io/parkervcp/yolks:nodejs_24",
+    "ghcr.io/parkervcp/yolks:nodejs_23": "ghcr.io/parkervcp/yolks:nodejs_23",
+    "ghcr.io/parkervcp/yolks:nodejs_22": "ghcr.io/parkervcp/yolks:nodejs_22",
+    "ghcr.io/parkervcp/yolks:nodejs_21": "ghcr.io/parkervcp/yolks:nodejs_21",
+    "ghcr.io/parkervcp/yolks:nodejs_20": "ghcr.io/parkervcp/yolks:nodejs_20",
+    "ghcr.io/parkervcp/yolks:nodejs_19": "ghcr.io/parkervcp/yolks:nodejs_19",
+    "ghcr.io/parkervcp/yolks:nodejs_18": "ghcr.io/parkervcp/yolks:nodejs_18",
+    "ghcr.io/parkervcp/yolks:nodejs_17": "ghcr.io/parkervcp/yolks:nodejs_17",
+    "ghcr.io/parkervcp/yolks:nodejs_16": "ghcr.io/parkervcp/yolks:nodejs_16",
+    "ghcr.io/parkervcp/yolks:nodejs_15": "ghcr.io/parkervcp/yolks:nodejs_15",
+    "ghcr.io/parkervcp/yolks:nodejs_14": "ghcr.io/parkervcp/yolks:nodejs_14",
+    "ghcr.io/parkervcp/yolks:nodejs_13": "ghcr.io/parkervcp/yolks:nodejs_13",
+    "ghcr.io/parkervcp/yolks:nodejs_12": "ghcr.io/parkervcp/yolks:nodejs_12",
+    "ghcr.io/parkervcp/yolks:nodejs_11": "ghcr.io/parkervcp/yolks:nodejs_11",
+    "ghcr.io/parkervcp/yolks:nodejs_10": "ghcr.io/parkervcp/yolks:nodejs_10",
+    "ghcr.io/parkervcp/yolks:nodejs_9": "ghcr.io/parkervcp/yolks:nodejs_9",
+    "ghcr.io/parkervcp/yolks:nodejs_8": "ghcr.io/parkervcp/yolks:nodejs_8",
+    "ghcr.io/parkervcp/yolks:nodejs_7": "ghcr.io/parkervcp/yolks:nodejs_7",
+    "ghcr.io/parkervcp/yolks:nodejs_6": "ghcr.io/parkervcp/yolks:nodejs_6",
+    "ghcr.io/parkervcp/yolks:nodejs_5": "ghcr.io/parkervcp/yolks:nodejs_5",
+    "ghcr.io/parkervcp/yolks:nodejs_4": "ghcr.io/parkervcp/yolks:nodejs_4",
+    "ghcr.io/parkervcp/yolks:nodejs_3": "ghcr.io/parkervcp/yolks:nodejs_3",
+    "ghcr.io/parkervcp/yolks:nodejs_2": "ghcr.io/parkervcp/yolks:nodejs_2",
+    "ghcr.io/parkervcp/yolks:nodejs_1": "ghcr.io/parkervcp/yolks:nodejs_1"
+  },
+  "file_denylist": [],
+  "startup": "if [[ -d .git ]] && [[ {{AUTO_UPDATE}} == \"1\" ]]; then git pull; fi; if [ -f /home/container/package.json ]; then /usr/local/bin/npm install; fi; /usr/local/bin/${CMD_RUN};",
+  "config": {
+    "files": "{}",
+    "startup": "{\r\n    \"done\": \"running\"\r\n}",
+    "logs": "{}",
+    "stop": "^^C"
+  },
+  "scripts": {
+    "installation": {
+      "script": "#!/bin/bash\napt update\napt install -y git curl jq file unzip make gcc g++ python3 libtool\nmkdir -p /mnt/server\ncd /mnt/server\nif [ \"${USER_UPLOAD}\" == \"true\" ] || [ \"${USER_UPLOAD}\" == \"1\" ]; then exit 0; fi\nif [ -n \"${GIT_ADDRESS}\" ]; then git clone ${GIT_ADDRESS} . || true; fi\nif [ -f /mnt/server/package.json ]; then /usr/local/bin/npm install --production; fi\necho \"install complete\"\n",
+      "container": "node:22-bookworm-slim",
+      "entrypoint": "bash"
+    }
+  },
+  "variables": [
+    {
+      "name": "Git Repo Address",
+      "description": "GitHub repo to clone",
+      "env_variable": "GIT_ADDRESS",
+      "default_value": "",
+      "user_viewable": true,
+      "user_editable": true,
+      "rules": "nullable|string",
+      "field_type": "text"
+    },
+    {
+      "name": "Command Run",
+      "description": "Command to start the bot",
+      "env_variable": "CMD_RUN",
+      "default_value": "npm start",
+      "user_viewable": true,
+      "user_editable": true,
+      "rules": "required|string",
+      "field_type": "text"
+    },
+    {
+      "name": "Auto Update",
+      "description": "Pull latest files on startup",
+      "env_variable": "AUTO_UPDATE",
+      "default_value": "0",
+      "user_viewable": true,
+      "user_editable": true,
+      "rules": "required|boolean",
+      "field_type": "text"
+    },
+    {
+      "name": "User Uploaded Files",
+      "description": "Skip install clone",
+      "env_variable": "USER_UPLOAD",
+      "default_value": "0",
+      "user_viewable": true,
+      "user_editable": true,
+      "rules": "required|boolean",
+      "field_type": "text"
+    }
+  ]
+}

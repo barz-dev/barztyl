@@ -72,3 +72,6 @@ button:active, a:active { transform: scale(.98); }
   html { scroll-behavior: auto; }
   .barztyl-magnetic, .barztyl-tilt, .barztyl-reveal { transition: none; transform: none; opacity: 1; }
 }
+
+@keyframes barztyl-loading { from { width: 0; } to { width: 100%; } }
+.barztyl-loading { animation: barztyl-loading 1s ease-out forwards; }

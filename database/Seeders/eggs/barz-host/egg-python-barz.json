@@ -1,0 +1,88 @@
+{
+  "_comment": "Barz Host egg",
+  "meta": {
+    "version": "PTDL_v2",
+    "update_url": null
+  },
+  "name": "python barz",
+  "author": "barz@barz.web.id",
+  "description": "Barz Host Python egg",
+  "features": null,
+  "docker_images": {
+    "Python 3.13": "ghcr.io/ptero-eggs/yolks:python_3.13",
+    "Python 3.12": "ghcr.io/ptero-eggs/yolks:python_3.12",
+    "Python 3.11": "ghcr.io/ptero-eggs/yolks:python_3.11",
+    "Python 3.10": "ghcr.io/ptero-eggs/yolks:python_3.10",
+    "Python 3.9": "ghcr.io/ptero-eggs/yolks:python_3.9",
+    "Python 3.8": "ghcr.io/ptero-eggs/yolks:python_3.8",
+    "Python 3.7": "ghcr.io/ptero-eggs/yolks:python_3.7",
+    "Python 2.7": "ghcr.io/ptero-eggs/yolks:python_2.7"
+  },
+  "file_denylist": [],
+  "startup": "if [[ -d .git ]] && [[ \"{{AUTO_UPDATE}}\" == \"1\" ]]; then git pull; fi; if [[ -f /home/container/${REQUIREMENTS_FILE} ]]; then pip install -U --prefix .local -r ${REQUIREMENTS_FILE}; fi; /usr/local/bin/python /home/container/{{PY_FILE}}",
+  "config": {
+    "files": "{}",
+    "startup": "{\r\n    \"done\": \"change this part\"\r\n}",
+    "logs": "{}",
+    "stop": "^C"
+  },
+  "scripts": {
+    "installation": {
+      "script": "#!/bin/bash\napt update\napt install -y git curl jq file unzip make gcc g++ libtool\nmkdir -p /mnt/server\ncd /mnt/server\nif [ \"${USER_UPLOAD}\" == \"true\" ] || [ \"${USER_UPLOAD}\" == \"1\" ]; then exit 0; fi\nif [ -n \"${GIT_ADDRESS}\" ]; then git clone ${GIT_ADDRESS} . || true; fi\nexport HOME=/mnt/server\nif [ -f /mnt/server/requirements.txt ]; then pip install -U --prefix .local -r ${REQUIREMENTS_FILE}; fi\necho \"install complete\"\n",
+      "container": "python:3.12-slim-bookworm",
+      "entrypoint": "bash"
+    }
+  },
+  "variables": [
+    {
+      "name": "Git Repo Address",
+      "description": "Git repo to clone",
+      "env_variable": "GIT_ADDRESS",
+      "default_value": "",
+      "user_viewable": true,
+      "user_editable": true,
+      "rules": "nullable|string",
+      "field_type": "text"
+    },
+    {
+      "name": "App py file",
+      "description": "File that starts the app",
+      "env_variable": "PY_FILE",
+      "default_value": "app.py",
+      "user_viewable": true,
+      "user_editable": true,
+      "rules": "required|string",
+      "field_type": "text"
+    },
+    {
+      "name": "Requirements file",
+      "description": "Requirements file",
+      "env_variable": "REQUIREMENTS_FILE",
+      "default_value": "requirements.txt",
+      "user_viewable": true,
+      "user_editable": true,
+      "rules": "required|string",
+      "field_type": "text"
+    },
+    {
+      "name": "Auto Update",
+      "description": "Pull latest files on startup",
+      "env_variable": "AUTO_UPDATE",
+      "default_value": "0",
+      "user_viewable": true,
+      "user_editable": true,
+      "rules": "required|boolean",
+      "field_type": "text"
+    },
+    {
+      "name": "User Uploaded Files",
+      "description": "Skip install clone",
+      "env_variable": "USER_UPLOAD",
+      "default_value": "0",
+      "user_viewable": true,
+      "user_editable": true,
+      "rules": "required|boolean",
+      "field_type": "text"
+    }
+  ]
+}
