@@ -10,7 +10,7 @@ use Pterodactyl\Models\Node;
 
 class AutoNodeCommand extends Command
 {
-    protected $signature = 'barztyl:auto-node {--fqdn=} {--scheme=http} {--behind-proxy} {--write-config=/etc/pterodactyl/config.yml}';
+    protected $signature = 'barztyl:auto-node {--fqdn=} {--allocation-ip=} {--scheme=http} {--behind-proxy} {--write-config=/etc/pterodactyl/config.yml}';
     protected $description = 'Create/update the default Barz Tampan location, node, allocations and Wings config';
 
     public function handle(): int
@@ -23,6 +23,7 @@ class AutoNodeCommand extends Command
             $this->error('FQDN panel tidak ditemukan.');
             return self::FAILURE;
         }
+        $allocationIp = trim((string) $this->option('allocation-ip')) ?: $fqdn;
         $location = Location::query()->updateOrCreate(
             ['short' => 'barz tampan'],
             ['long' => 'barz tampan']
@@ -65,7 +66,7 @@ class AutoNodeCommand extends Command
         for ($port = 25565; $port <= 25800; $port++) {
             $rows[] = [
                 'node_id' => $node->id,
-                'ip' => $fqdn,
+                'ip' => $allocationIp,
                 'ip_alias' => 'barz',
                 'port' => $port,
                 'server_id' => null,
@@ -75,6 +76,7 @@ class AutoNodeCommand extends Command
             ];
         }
         Allocation::query()->insertOrIgnore($rows);
+        Allocation::query()->where('node_id', $node->id)->where('ip_alias', 'barz')->update(['ip' => $allocationIp]);
         $path = (string) $this->option('write-config');
         if ($path !== '') {
             $dir = dirname($path);
@@ -87,7 +89,7 @@ class AutoNodeCommand extends Command
         }
         $this->info("Location: barz tampan (#{$location->id})");
         $this->info("Node: barz tampan (#{$node->id}) {$node->scheme}://{$fqdn}:8080");
-        $this->info('Allocations: ' . $fqdn . ' alias barz ports 25565-25800');
+        $this->info('Allocations: ' . $allocationIp . ' alias barz ports 25565-25800');
         if ($path !== '') $this->info("Wings config written to {$path}");
         return self::SUCCESS;
     }

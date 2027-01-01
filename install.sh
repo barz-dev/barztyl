@@ -1046,9 +1046,9 @@ auto_configure_wings() {
   if [[ "$CONFIGURE_LETSENCRYPT" == true && "$fqdn" != *.boxd.sh ]]; then
     scheme="https"; behind_proxy=""
   fi
-  output "Auto-configuring Location + Node 'barz tampan' for $fqdn ..."
+  output "Auto-configuring Location + Node 'barz tampan' (panel domain $fqdn, Wings via 127.0.0.1) ..."
   mkdir -p /etc/pterodactyl /var/lib/pterodactyl/volumes /var/run/wings
-  (cd "$PANEL_DIR" && "$PHP_BIN" artisan barztyl:auto-node --fqdn="$fqdn" --scheme="$scheme" $behind_proxy --write-config=/etc/pterodactyl/config.yml)
+  (cd "$PANEL_DIR" && "$PHP_BIN" artisan barztyl:auto-node --fqdn="127.0.0.1" --allocation-ip="$fqdn" --scheme=http --behind-proxy --write-config=/etc/pterodactyl/config.yml)
   systemctl daemon-reload
   systemctl enable docker wings
   systemctl restart docker
@@ -1060,18 +1060,7 @@ auto_configure_wings() {
     warning "Wings service restarted but local API check failed. Inspect: journalctl -u wings -n 80 --no-pager"
     systemctl status wings --no-pager || true
   fi
-  # If public FQDN:8080 is not reachable from the panel itself (common behind
-  # boxd/proxy), fall back to loopback for panel->Wings while keeping the
-  # allocation IP as the panel domain.
-  if ! curl -sS -o /dev/null --max-time 5 "$scheme://$fqdn:8080/api/system" 2>/dev/null; then
-    warning "$fqdn:8080 is not reachable from this machine. Falling back node FQDN to 127.0.0.1 for panel-to-Wings connection."
-    (cd "$PANEL_DIR" && "$PHP_BIN" artisan barztyl:auto-node --fqdn="127.0.0.1" --scheme=http --behind-proxy --write-config=/etc/pterodactyl/config.yml)
-    # Keep allocations on the public domain/alias requested by the owner.
-    (cd "$PANEL_DIR" && "$PHP_BIN" artisan tinker --execute="\\Pterodactyl\\Models\\Allocation::where('ip_alias','barz')->update(['ip'=>'$fqdn']);" >/dev/null 2>&1 || true)
-    systemctl restart wings
-    sleep 2
-    systemctl is-active --quiet wings && success "Wings restarted with loopback node connection." || warning "Wings is not active; check journalctl -u wings -n 80 --no-pager"
-  fi
+
 }
 
 ask_dbhost() {
