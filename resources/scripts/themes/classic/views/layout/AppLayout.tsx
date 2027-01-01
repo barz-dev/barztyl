@@ -1,4 +1,4 @@
-import { ArrowUp, Bot, Layers, LogOut, MessageCircle, Moon, Sun, Trophy, UserCog } from 'lucide-react';
+import { ArrowUp, Bot, Layers, LifeBuoy, ShoppingBag, LogOut, MessageCircle, Moon, Sun, Trophy, UserCog } from 'lucide-react';
 import { useEffect, useState } from 'react';
 import { Avatar, DropdownMenu, Icon, PanelLink, SpinnerOverlay, Tooltip } from '@/sdk';
 import { Main, Slot, View, type AppLayoutLink, type AppLayoutModel, type ViewProps } from '@/sdk/theme';
@@ -23,7 +23,7 @@ function LinkIcon({ link, user }: { link: AppLayoutLink; user: AppLayoutModel['u
         );
     }
 
-    return <Icon icon={link.id === 'admin' ? UserCog : link.id === 'chat' ? MessageCircle : link.id === 'leaderboard' ? Trophy : link.id === 'mcp' ? Bot : Layers} />;
+    return <Icon icon={link.id === 'admin' ? UserCog : link.id === 'chat' ? MessageCircle : link.id === 'leaderboard' ? Trophy : link.id === 'mcp' ? Bot : link.id === 'support' ? LifeBuoy : link.id === 'store' ? ShoppingBag : Layers} />;
 }
 
 /** Only rendered when the theme offers more than one scheme. */
@@ -60,7 +60,7 @@ function NavigationBar({ model }: { model: AppLayoutModel }) {
     return (
         <div className='sticky top-0 z-40 w-full border-b border-border bg-background/95 shadow-none overflow-x-auto scrollbar-none [&::-webkit-scrollbar]:hidden'>
             <SpinnerOverlay visible={model.signingOut} />
-            <div className='mx-auto flex h-14 w-full max-w-panel items-center'>
+            <div className='mx-auto flex h-14 w-full max-w-panel flex-nowrap items-center'>
                 <div id='logo' className='flex-1 min-w-0'>
                     <PanelLink
                         destination={{ to: '/' }}
@@ -73,7 +73,7 @@ function NavigationBar({ model }: { model: AppLayoutModel }) {
                         )}
                     </PanelLink>
                 </div>
-                <div className='flex h-full shrink-0 items-center justify-center'>
+                <div className='flex h-full shrink-0 flex-nowrap items-center justify-center'>
                     <Slot name='nav.items.before' />
                     <View name='app.search' className={navItemClass} />
                     {model.links.map((link) => (
@@ -109,7 +109,7 @@ export default function AppLayout({ model, className, children }: ViewProps<'lay
     const [hello, setHello] = useState(true);
     const [accent, setAccent] = useState(() => localStorage.getItem('barztyl-accent') || '#2563eb');
     useEffect(() => { document.documentElement.style.setProperty('--accent', accent); localStorage.setItem('barztyl-accent', accent); }, [accent]);
-    useEffect(() => { const t1 = setTimeout(() => { setSplash(false); sessionStorage.setItem('barztyl-splash','1'); }, 1100); const t2 = setTimeout(() => setHello(false), 4200); return () => { clearTimeout(t1); clearTimeout(t2); }; }, []);
+    useEffect(() => { const t1 = setTimeout(() => { setSplash(false); sessionStorage.setItem('barztyl-splash','1'); }, 3200); const t2 = setTimeout(() => setHello(false), 4200); return () => { clearTimeout(t1); clearTimeout(t2); }; }, []);
     useEffect(() => {
         const reduced = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
         const onScroll = () => setShowBackToTop(window.scrollY > 600);
@@ -158,9 +158,9 @@ export default function AppLayout({ model, className, children }: ViewProps<'lay
             <footer className='mx-auto flex w-full max-w-panel flex-wrap justify-between gap-2 px-4 pb-24 pt-8 text-[10px] font-black uppercase tracking-[.28em] text-muted-foreground sm:px-6 lg:pb-8'>
                 <span>{appearance?.footer_text || 'BARZTYL — BUILT WITH CURIOSITY'}</span><span>Chat expires in 12H</span>
             </footer>
-            <nav className='fixed inset-x-3 bottom-3 z-50 grid grid-cols-4 border border-border bg-card shadow-none lg:hidden'>
+            <nav className='fixed inset-x-3 bottom-3 z-50 flex flex-nowrap overflow-x-auto border border-border bg-card shadow-none lg:hidden'>
                 {model.links.map((link) => (
-                    <PanelLink key={link.id} destination={link.destination} exact={link.exact} aria-label={`Mobile ${link.label}`} className='flex flex-col items-center gap-1 px-2 py-3 text-[10px] font-black uppercase tracking-wider text-muted-foreground no-underline data-[status=active]:text-blue-500'>
+                    <PanelLink key={link.id} destination={link.destination} exact={link.exact} aria-label={`Mobile ${link.label}`} className='flex shrink-0 flex-col items-center gap-1 px-3 py-3 text-[10px] font-black uppercase tracking-wider text-muted-foreground no-underline data-[status=active]:text-blue-500'>
                         <LinkIcon link={link} user={model.user} />{link.id === 'account' ? 'Account' : link.label}
                     </PanelLink>
                 ))}

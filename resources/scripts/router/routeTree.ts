@@ -196,6 +196,8 @@ const mcpRoute = createRoute({
     path: 'mcp',
     component: lazyRouteComponent(() => import('@/components/barztyl/McpConnect')),
 });
+const supportRoute = createRoute({ getParentRoute: () => authenticatedRoute, path: 'support', component: lazyRouteComponent(() => import('@/components/barztyl/SupportTickets')) });
+const storeRoute = createRoute({ getParentRoute: () => authenticatedRoute, path: 'store', component: lazyRouteComponent(() => import('@/components/barztyl/StoreRegister')) });
 const accountRoute = createRoute({
     getParentRoute: () => authenticatedRoute,
     path: 'account',
@@ -1200,6 +1202,8 @@ export function buildRouteTree(extensions: readonly SiteExtensionEntry[] = getBo
             globalChatRoute,
         leaderboardRoute,
         mcpRoute,
+        supportRoute,
+        storeRoute,
             accountRoute.addChildren(accountRouteChildren),
             serverRoute.addChildren(serverRouteChildren),
             panelRoute.addChildren(panelRouteChildren),

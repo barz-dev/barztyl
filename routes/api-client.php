@@ -9,6 +9,8 @@ use Pterodactyl\Http\Controllers\Api\Client\AccountController;
 use Pterodactyl\Http\Controllers\Api\Client\Barztyl\GlobalChatController;
 use Pterodactyl\Http\Controllers\Api\Client\Barztyl\LeaderboardController;
 use Pterodactyl\Http\Controllers\Api\Client\Barztyl\McpController;
+use Pterodactyl\Http\Controllers\Api\Client\Barztyl\StoreController;
+use Pterodactyl\Http\Controllers\Api\Client\Barztyl\SupportTicketController;
 use Pterodactyl\Http\Controllers\Api\Client\ActivityLogController;
 use Pterodactyl\Http\Controllers\Api\Client\ActivityLogFilterController;
 use Pterodactyl\Http\Controllers\Api\Client\ApiKeyController;
@@ -55,6 +57,13 @@ Route::prefix('/global-chat')->group(function (): void {
 });
 Route::get('/leaderboard', LeaderboardController::class);
 Route::post('/mcp', McpController::class);
+Route::get('/support-tickets', [SupportTicketController::class,'index']);
+Route::post('/support-tickets', [SupportTicketController::class,'store']);
+Route::post('/support-tickets/{ticket}/reply', [SupportTicketController::class,'reply']);
+Route::get('/store/config', [StoreController::class,'config']);
+Route::post('/store/orders', [StoreController::class,'store'])->middleware('throttle:5,60');
+Route::get('/store/orders/{order}', [StoreController::class,'show']);
+Route::post('/store/webhook', [StoreController::class,'webhook'])->withoutMiddleware(['auth','auth.session']);
 Route::get('/extension-progress/{extension}/{job}', [ExtensionProgressController::class, 'user'])->where('extension', '[a-z][a-z0-9-]{0,47}')->whereUuid('job')->name('api:client.extension-progress');
 
 Route::prefix('/account')->middleware(AccountSubject::class)->group(function (): void {
@@ -110,6 +119,13 @@ Route::group([
     Route::get('/logs', LogController::class)->name('api:client:server.logs');
     Route::get('/leaderboard', LeaderboardController::class);
 Route::post('/mcp', McpController::class);
+Route::get('/support-tickets', [SupportTicketController::class,'index']);
+Route::post('/support-tickets', [SupportTicketController::class,'store']);
+Route::post('/support-tickets/{ticket}/reply', [SupportTicketController::class,'reply']);
+Route::get('/store/config', [StoreController::class,'config']);
+Route::post('/store/orders', [StoreController::class,'store'])->middleware('throttle:5,60');
+Route::get('/store/orders/{order}', [StoreController::class,'show']);
+Route::post('/store/webhook', [StoreController::class,'webhook'])->withoutMiddleware(['auth','auth.session']);
 Route::get('/extension-progress/{extension}/{job}', [ExtensionProgressController::class, 'server'])->where('extension', '[a-z][a-z0-9-]{0,47}')->whereUuid('job')->name('api:client:server.extension-progress');
     Route::get('/activity', Client\Servers\ActivityLogController::class)->name('api:client:server.activity');
     Route::get('/activity/filters', Client\Servers\ActivityLogFilterController::class)->name('api:client:server.activity.filters');

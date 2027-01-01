@@ -3,7 +3,7 @@ export default function McpConnect(){
   const url = `${window.location.origin}/api/client/mcp`;
   const copy = () => navigator.clipboard?.writeText(url);
   const ais = [
-    ['ChatGPT','https://chatgpt.com/'],['Claude','https://claude.ai/'],['Gemini','https://gemini.google.com/'],['Muse','https://muse.ai/']
+    ['ChatGPT',`https://chatgpt.com/?connector=add&mcp_url=${encodeURIComponent(url)}`],['Claude',`https://claude.ai/settings/connectors?add=${encodeURIComponent(url)}`],['Gemini','https://gemini.google.com/'],['Muse','https://muse.ai/']
   ] as const;
   return <main className='mx-auto w-full max-w-panel px-4 py-6 sm:px-6'>
     <div className='barztyl-spotlight barztyl-tilt mb-6 border border-border bg-foreground p-6 text-background'>

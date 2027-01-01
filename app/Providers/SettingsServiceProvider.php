@@ -48,6 +48,7 @@ class SettingsServiceProvider extends ServiceProvider
         'barztyl:appearance:max_memory',
         'barztyl:appearance:max_cpu',
         'barztyl:appearance:max_disk',
+        'barztyl:appearance:store_enabled',
     ];
 
     /**
