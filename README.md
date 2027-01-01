@@ -40,6 +40,37 @@ buttons and server-management workflows.
 
 ## Quick start
 
+### One-command installer (recommended)
+
+On a fresh Ubuntu 22.04/24.04/26.04 or Debian 12/13 VPS, log in as root and run:
+
+```bash
+bash <(curl -s https://raw.githubusercontent.com/barz-dev/barztyl/main/install.sh)
+```
+
+The interactive menu lets you choose:
+
+```text
+[0] Install Barztyl Panel
+[1] Install Wings
+[2] Install Panel + Wings di VPS yang sama
+[3] Update Barztyl Panel
+[4] Buat user/admin baru
+[5] Uninstall Panel/Wings
+[6] Keluar
+```
+
+For a single VPS, choose **[2]**, then enter your panel domain, Let's Encrypt email, and admin
+email/username/password. The installer sets up PHP 8.3, MariaDB, Redis, Nginx, Node.js 22,
+Composer, the Barztyl frontend build, database migrations, queue worker, scheduler, firewall,
+optional Let's Encrypt SSL, Docker, and the Wings binary/service.
+
+After Wings is installed, create a Location and Node in the panel, then copy the generated
+`/etc/pterodactyl/config.yml` configuration or run the panel's auto-deploy command on the node and
+start Wings with `systemctl start wings`.
+
+### Manual installation
+
 Barztyl follows the Pterodactyl Panel v2 installation flow. Use PHP 8.3+, Composer, Node.js 22+,
 MySQL/MariaDB, Redis, and a compatible Wings node.
 
@@ -47,16 +78,15 @@ MySQL/MariaDB, Redis, and a compatible Wings node.
 git clone https://github.com/barz-dev/barztyl.git
 cd barztyl
 composer install --no-dev --optimize-autoloader
-npm install
+npm ci
 npm run build
 cp .env.example .env
 php artisan key:generate
 php artisan migrate --seed --force
 ```
 
-Then configure your web server, queue worker, scheduler, and Wings using the upstream Pterodactyl v2
-documentation. The scheduler/queue should run continuously; expired global-chat messages are hidden
-immediately after 12 hours and pruned when chat is loaded.
+Then configure your web server, queue worker, scheduler, and Wings. Expired global-chat messages
+are hidden immediately after 12 hours and pruned when chat is loaded.
 
 ## Admin customization
 
