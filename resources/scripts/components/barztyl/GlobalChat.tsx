@@ -102,7 +102,7 @@ export default function GlobalChat() {
 
     return (
         <main className='mx-auto w-full max-w-panel px-4 py-6 sm:px-6'>
-            <section className='overflow-hidden border border-border bg-card shadow-none'>
+            <section className='barztyl-spotlight barztyl-reveal overflow-hidden border border-border bg-card shadow-none'>
                 <header className='relative overflow-hidden border-b border-border px-5 py-8 sm:px-8' style={appearance?.hero_image_url ? { backgroundImage: `linear-gradient(90deg, rgba(10,10,10,.82), rgba(10,10,10,.28)), url(${appearance.hero_image_url})`, backgroundSize: 'cover', backgroundPosition: 'center' } : undefined}>
                     <p className='text-[11px] font-black uppercase tracking-[.35em] text-blue-400'>Barztyl Community</p>
                     <h1 className='mt-2 flex items-center gap-3 text-3xl font-black uppercase tracking-tight text-white sm:text-5xl'><MessageCircle /> Global Chat</h1>
@@ -131,7 +131,7 @@ export default function GlobalChat() {
                 {error && <p className='border-t border-border px-5 py-2 text-sm text-red-500'>{error}</p>}
                 <form onSubmit={submit} className='flex gap-2 border-t border-border bg-background/80 p-3 sm:p-4'>
                     <input value={body} onChange={(event) => setBody(event.target.value)} maxLength={1000} placeholder='Tulis pesan… tag @username atau paste link' className='min-w-0 flex-1 border border-border bg-card px-4 py-3 outline-none focus:border-blue-500' />
-                    <button type='submit' disabled={sending || !body.trim()} className='inline-flex items-center gap-2 bg-foreground px-4 font-black uppercase tracking-wider text-background disabled:opacity-40 sm:px-6'><Send size={17} /><span className='hidden sm:inline'>Send</span></button>
+                    <button type='submit' disabled={sending || !body.trim()} className='barztyl-magnetic inline-flex items-center gap-2 bg-foreground px-4 font-black uppercase tracking-wider text-background disabled:opacity-40 sm:px-6'><Send size={17} /><span className='hidden sm:inline'>Send</span></button>
                 </form>
             </section>
         </main>
