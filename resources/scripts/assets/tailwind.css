@@ -74,4 +74,8 @@ button:active, a:active { transform: scale(.98); }
 }
 
 @keyframes barztyl-loading { from { width: 0; } to { width: 100%; } }
-.barztyl-loading { animation: barztyl-loading 1s ease-out forwards; }
+.barztyl-loading { animation: barztyl-loading 3.2s linear forwards; }
+@keyframes barztyl-splash { 0% { opacity: 0; } 12% { opacity: 1; } 85% { opacity: 1; } 100% { opacity: 0; } }
+.barztyl-splash { animation: barztyl-splash 3.2s ease-in-out forwards; }
+@keyframes barztyl-splash-img { from { transform: scale(1); } to { transform: scale(1.12); } }
+.barztyl-splash-img { animation: barztyl-splash-img 3.2s ease-out forwards; }

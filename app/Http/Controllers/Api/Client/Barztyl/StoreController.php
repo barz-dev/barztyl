@@ -2,7 +2,7 @@
 use Illuminate\Http\Request; use Illuminate\Support\Facades\Http; use Illuminate\Support\Str;
 use Pterodactyl\Http\Controllers\Controller; use Pterodactyl\Models\StoreOrder;
 class StoreController extends Controller {
- public function config(){ return response()->json(['data'=>config('barztyl.store')]); }
+ public function config(){ $c=config('barztyl.store'); return response()->json(['data'=>['enabled'=>(bool)($c['enabled']||config('barztyl.appearance.store_enabled')),'plans'=>$c['plans']]]); }
  public function store(Request $r){
   abort_unless((config('barztyl.store.enabled') || config('barztyl.appearance.store_enabled')),403,'Store is disabled.');
   $d=$r->validate(['username'=>'required|string|min:3|max:64','email'=>'required|email:rfc','server_name'=>'required|string|max:80','plan'=>'required|string','password'=>'required|string|min:8']);
