@@ -806,6 +806,7 @@ EOF
     cat > "$config_file" <<EOF
 server {
     listen 80;
+    listen 443;
     server_name ${FQDN};
     root ${PANEL_DIR}/public;
     index index.php;
@@ -1030,6 +1031,18 @@ panel_resume_install() {
   panel_queue
   configure_nginx
   [[ "$CONFIGURE_LETSENCRYPT" == true ]] && panel_letsencrypt
+  output "Restarting panel services automatically..."
+  systemctl restart "php${PHP_VERSION}-fpm" nginx barztyl-queue 2>/dev/null || systemctl restart php-fpm nginx barztyl-queue || true
+  sleep 2
+  if curl -fsS -o /dev/null --max-time 10 -H "Host: $FQDN" "http://127.0.0.1:443/"; then
+    success "Panel health check passed on port 443."
+  else
+    warning "Port 443 not responding. Repairing nginx config automatically..."
+    configure_nginx || true
+    systemctl restart "php${PHP_VERSION}-fpm" nginx barztyl-queue 2>/dev/null || systemctl restart php-fpm nginx barztyl-queue || true
+    sleep 2
+    curl -fsS -o /dev/null --max-time 10 -H "Host: $FQDN" "http://127.0.0.1:443/" && success "Panel repaired and responding on port 443." || warning "Panel still not responding on 443; check systemctl status nginx --no-pager"
+  fi
 }
 
 # ---------------- Wings UI ----------------
