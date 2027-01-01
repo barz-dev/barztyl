@@ -610,7 +610,7 @@ panel_ui() {
     output "To use Let's Encrypt, you must use a valid domain name."
   fi
 
-  if [[ "$USER_MODE" == true || "$FQDN" == *.boxd.sh || "$(hostname -f 2>/dev/null || hostname)" == *boxd* ]]; then
+  if [[ "$USER_MODE" == true || "$HAS_SYSTEMD" == false || "$FQDN" == *.boxd.sh || "$(hostname -f 2>/dev/null || hostname)" == *boxd* ]]; then
     CONFIGURE_FIREWALL=false
     CONFIGURE_LETSENCRYPT=false
     ASSUME_SSL=false
@@ -992,7 +992,15 @@ panel_install() {
   if [[ "$USER_MODE" == true ]]; then user_panel_install; return; fi
   output "Starting installation.. this might take a while!"
   panel_dependencies
-  check_db_connection
+  if ! check_db_connection; then
+    if [[ "$HAS_SYSTEMD" == false ]]; then
+      warning "MariaDB root access unavailable in this container. Falling back to SQLite container panel mode (no MariaDB/Redis/systemd needed)."
+      USER_MODE=true
+      user_panel_install
+      return
+    fi
+    exit 1
+  fi
   install_composer
   download_panel
   if [[ "$FQDN" == *.boxd.sh || "$(hostname -f 2>/dev/null || hostname)" == *boxd* || ( "$CONFIGURE_LETSENCRYPT" == false && "$ASSUME_SSL" == false ) ]]; then
