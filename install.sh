@@ -787,8 +787,9 @@ server {
     location = /api/system { proxy_pass http://127.0.0.1:8080; proxy_set_header Host \$host; }
     location ^~ /upload/ { proxy_pass http://127.0.0.1:8080; proxy_set_header Host \$host; client_max_body_size 0; }
     location ^~ /download/ { proxy_pass http://127.0.0.1:8080; proxy_set_header Host \$host; }
-    location / { try_files \$uri \$uri/ /index.php?\$query_string; }
-    location ^~ /assets/ { try_files \$uri =404; }
+    location / { add_header Cache-Control "no-store, no-cache, must-revalidate" always; try_files \$uri \$uri/ /index.php?\$query_string; }
+    location ^~ /assets/ { add_header Cache-Control "public, max-age=31536000, immutable" always; try_files \$uri =404; }
+    location ^~ /videos/ { add_header Cache-Control "no-cache" always; try_files \$uri =404; }
     location ~ \.php\$ {
         include snippets/fastcgi-php.conf;
         fastcgi_pass unix:${socket};
@@ -812,8 +813,9 @@ server {
     location = /api/system { proxy_pass http://127.0.0.1:8080; proxy_set_header Host \$host; }
     location ^~ /upload/ { proxy_pass http://127.0.0.1:8080; proxy_set_header Host \$host; client_max_body_size 0; }
     location ^~ /download/ { proxy_pass http://127.0.0.1:8080; proxy_set_header Host \$host; }
-    location / { try_files \$uri \$uri/ /index.php?\$query_string; }
-    location ^~ /assets/ { try_files \$uri =404; }
+    location / { add_header Cache-Control "no-store, no-cache, must-revalidate" always; try_files \$uri \$uri/ /index.php?\$query_string; }
+    location ^~ /assets/ { add_header Cache-Control "public, max-age=31536000, immutable" always; try_files \$uri =404; }
+    location ^~ /videos/ { add_header Cache-Control "no-cache" always; try_files \$uri =404; }
     location ~ \.php\$ {
         include snippets/fastcgi-php.conf;
         fastcgi_pass unix:${socket};
@@ -879,6 +881,8 @@ panel_install() {
   create_database "$MYSQL_DB" "$MYSQL_USER"
   configure_panel
   ensure_splash_video
+  "$PHP_BIN" artisan optimize:clear || true
+  "$PHP_BIN" artisan view:clear || true
   panel_permissions
   panel_cron
   panel_queue
@@ -947,7 +951,7 @@ panel_resume_ui() {
   git config --global --add safe.directory "$PANEL_DIR" || true
   local before_sha after_sha
   before_sha="$(git -C "$PANEL_DIR" rev-parse HEAD 2>/dev/null || true)"
-  git -C "$PANEL_DIR" pull --ff-only
+  git -C "$PANEL_DIR" pull --ff-only || { warning "Git pull failed. Fetching and resetting panel files to origin/$BRANCH..."; git -C "$PANEL_DIR" fetch origin "$BRANCH" && git -C "$PANEL_DIR" reset --hard "origin/$BRANCH"; }
   after_sha="$(git -C "$PANEL_DIR" rev-parse HEAD 2>/dev/null || true)"
   PANEL_UPDATED=false
   [[ "$before_sha" != "$after_sha" ]] && PANEL_UPDATED=true
@@ -1018,11 +1022,8 @@ panel_resume_install() {
   fi
   check_db_connection
   cd "$PANEL_DIR"
-  if [[ ! -d vendor || ! -f public/assets/manifest.json || "${PANEL_UPDATED:-false}" == true ]]; then
-    panel_composer_deps
-  else
-    output "Panel files unchanged, skipping Composer/npm rebuild."
-  fi
+  output "Rebuilding panel frontend to apply the latest UI..."
+  panel_composer_deps
   create_db_user "$MYSQL_USER" "$MYSQL_PASSWORD"
   create_database "$MYSQL_DB" "$MYSQL_USER"
   local app_url="http://$FQDN"
