@@ -455,27 +455,9 @@ panel_goodbye() {
   brake 62
   output "Panel installation completed"
   output ""
-  if [[ "$FQDN" == *.boxd.sh || "$(hostname -f 2>/dev/null || hostname)" == *boxd* || "$(hostname -f 2>/dev/null || hostname)" == *boxd* ]]; then
-    cat > "$config_file" <<EOF
-server {
-    listen 443;
-    listen 80;
-    server_name ${FQDN};
-    root ${PANEL_DIR}/public;
-    index index.php;
-    charset utf-8;
-    client_max_body_size 100m;
-    location / { try_files \$uri \$uri/ /index.php?\$query_string; }
-    location ^~ /assets/ { try_files \$uri =404; }
-    location ~ \.php\$ {
-        include snippets/fastcgi-php.conf;
-        fastcgi_pass unix:${socket};
-        fastcgi_param SCRIPT_FILENAME \$document_root\$fastcgi_script_name;
-        include fastcgi_params;
-    }
-    location ~ /\.(?!well-known).* { deny all; }
-}
-EOF
+  if [[ "$FQDN" == *.boxd.sh ]]; then
+    output "Your panel should be accessible from https://$FQDN"
+    output "boxd terminates HTTPS and forwards plain HTTP to nginx port 443."
   elif [[ "$ASSUME_SSL" == true && "$CONFIGURE_LETSENCRYPT" == false ]]; then
     output "You have opted in to use SSL, but not via Let's Encrypt automatically. Your panel will not work until SSL has been configured."
     output "Place your certificate at /etc/ssl/$FQDN.pem and its private key at /etc/ssl/$FQDN.key, then run nginx -t && systemctl restart nginx."
@@ -483,13 +465,12 @@ EOF
     output "Your panel should be accessible from $(hyperlink "$FQDN")"
   fi
   output ""
-  output "Installation is using nginx on $OS"
-  output "Thank you for using this script."
   if [[ "$CONFIGURE_FIREWALL" == false ]]; then
-    echo -e "* ${COLOR_RED}Note${COLOR_NC}: If you haven't configured the firewall: 80/443 (HTTP/HTTPS) is required to be open!"
+    echo -e "* ${COLOR_RED}Note${COLOR_NC}: If you haven't configured your firewall, ports 80 and 443 needs to be open."
   fi
-  brake 62
+  brake 62; echo
 }
+
 panel_ui() {
   if [[ -d "$PANEL_DIR" ]]; then
     if [[ -f "$PANEL_DIR/.env" ]]; then
