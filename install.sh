@@ -279,16 +279,25 @@ install_firewall() {
   if [[ "$OS" == "ubuntu" || "$OS" == "debian" ]]; then
     output ""; output "Installing Uncomplicated Firewall (UFW)"
     command -v ufw >/dev/null 2>&1 || { update_repos; install_packages ufw; }
-    ufw --force enable
-    success "Enabled Uncomplicated Firewall (UFW)"
+    if ufw --force enable; then
+      success "Enabled Uncomplicated Firewall (UFW)"
+    else
+      CONFIGURE_FIREWALL=false
+      warning "UFW could not be enabled on this host (missing kernel/iptables modules). Continuing without automatic firewall configuration; open required ports in your provider/host firewall."
+    fi
   else
     output ""; output "Installing FirewallD"
     command -v firewall-cmd >/dev/null 2>&1 || install_packages firewalld
-    systemctl enable --now firewalld >/dev/null
-    success "Enabled FirewallD"
+    if systemctl enable --now firewalld >/dev/null; then
+      success "Enabled FirewallD"
+    else
+      CONFIGURE_FIREWALL=false
+      warning "FirewallD could not be enabled on this host. Continuing without automatic firewall configuration; open required ports in your provider/host firewall."
+    fi
   fi
 }
 firewall_allow() {
+  [[ "$CONFIGURE_FIREWALL" == true ]] || return 0
   local port
   for port in "$@"; do
     if [[ "$OS" == "ubuntu" || "$OS" == "debian" ]]; then
@@ -559,7 +568,7 @@ panel_dependencies() {
     install_firewall
     output "Opening ports: 22 (SSH), 80 (HTTP) and 443 (HTTPS)"
     firewall_allow 22 80 443
-    success "Firewall ports opened!"
+    [[ "$CONFIGURE_FIREWALL" == true ]] && success "Firewall ports opened!"
   fi
 
   if [[ "$OS" == "ubuntu" || "$OS" == "debian" ]]; then
@@ -1032,8 +1041,8 @@ wings_dependencies() {
     [[ "$CONFIGURE_DB_FIREWALL" == true ]] && firewall_allow 3306
     firewall_allow 22; output "Allowed port 22"
     firewall_allow 8080; output "Allowed port 8080"
-    firewall_allow 2022; output "Allowed port 2022"
-    success "Firewall ports opened!"
+    firewall_allow 2022; [[ "$CONFIGURE_FIREWALL" == true ]] && output "Allowed port 2022"
+    [[ "$CONFIGURE_FIREWALL" == true ]] && success "Firewall ports opened!"
   fi
 
   if [[ "$OS" == "ubuntu" || "$OS" == "debian" ]]; then
