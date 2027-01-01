@@ -1046,6 +1046,20 @@ wings_dependencies() {
   fi
 
   if [[ "$OS" == "ubuntu" || "$OS" == "debian" ]]; then
+    # Remove distro Docker packages that conflict with Docker CE
+    # (for example docker-compose-v2 vs docker-compose-plugin).
+    local conflict_packages=()
+    local pkg
+    for pkg in docker.io docker-doc docker-compose docker-compose-v2 podman-docker containerd runc; do
+      if dpkg-query -W -f='${Status}' "$pkg" 2>/dev/null | grep -q "install ok installed"; then
+        conflict_packages+=("$pkg")
+      fi
+    done
+    if [[ ${#conflict_packages[@]} -gt 0 ]]; then
+      output "Removing conflicting Docker packages: ${conflict_packages[*]}"
+      apt-get remove -y "${conflict_packages[@]}" || true
+      apt-get install -f -y || true
+    fi
     update_repos
     install_packages ca-certificates gnupg lsb-release
     mkdir -p /etc/apt/keyrings
