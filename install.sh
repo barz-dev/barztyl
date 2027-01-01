@@ -851,6 +851,10 @@ panel_install() {
   check_db_connection
   install_composer
   download_panel
+  if [[ "$FQDN" == *.boxd.sh || ( "$CONFIGURE_LETSENCRYPT" == false && "$ASSUME_SSL" == false ) ]]; then
+    output "Starting nginx early so the panel port responds during installation..."
+    configure_nginx || warning "Early nginx start failed; final nginx setup will retry automatically."
+  fi
   panel_composer_deps
   create_db_user "$MYSQL_USER" "$MYSQL_PASSWORD"
   create_database "$MYSQL_DB" "$MYSQL_USER"
@@ -860,6 +864,15 @@ panel_install() {
   panel_queue
   configure_nginx
   [[ "$CONFIGURE_LETSENCRYPT" == true ]] && panel_letsencrypt
+  if ! curl -fsS -o /dev/null --max-time 10 -H "Host: $FQDN" "http://127.0.0.1:443/" 2>/dev/null && ! curl -fsS -o /dev/null --max-time 10 -H "Host: $FQDN" "http://127.0.0.1/" 2>/dev/null; then
+    warning "Panel health check failed. Repairing nginx/PHP-FPM and retrying..."
+    configure_nginx || true
+    systemctl restart "$PHP_FPM_SERVICE" nginx || true
+    sleep 2
+    curl -fsS -o /dev/null --max-time 10 -H "Host: $FQDN" "http://127.0.0.1:443/" 2>/dev/null || curl -fsS -o /dev/null --max-time 10 -H "Host: $FQDN" "http://127.0.0.1/" 2>/dev/null || warning "Panel still not responding locally; check: systemctl status nginx $PHP_FPM_SERVICE --no-pager"
+  else
+    success "Panel health check passed."
+  fi
 }
 
 
