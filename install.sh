@@ -1043,9 +1043,56 @@ panel_resume_install() {
     sleep 2
     curl -fsS -o /dev/null --max-time 10 -H "Host: $FQDN" "http://127.0.0.1:443/" && success "Panel repaired and responding on port 443." || warning "Panel still not responding on 443; check systemctl status nginx --no-pager"
   fi
+  if [[ -x /usr/local/bin/wings && -f /etc/systemd/system/wings.service ]]; then
+    auto_configure_wings
+  fi
 }
 
 # ---------------- Wings UI ----------------
+
+auto_configure_wings() {
+  if [[ ! -f "$PANEL_DIR/.env" || ! -f "$PANEL_DIR/artisan" ]]; then
+    warning "Panel not found on this machine; skipping automatic Location/Node/Wings configuration."
+    return 0
+  fi
+  local fqdn="${FQDN:-${WINGS_FQDN:-}}"
+  if [[ -z "$fqdn" ]]; then
+    local app_url; app_url="$(env_value APP_URL)"
+    fqdn="${app_url#http://}"; fqdn="${fqdn#https://}"; fqdn="${fqdn%%/*}"; fqdn="${fqdn%%:*}"
+  fi
+  [[ -n "$fqdn" ]] || { warning "Panel FQDN not found; skipping automatic node setup."; return 0; }
+  local scheme="http" behind_proxy="--behind-proxy"
+  if [[ "$CONFIGURE_LETSENCRYPT" == true && "$fqdn" != *.boxd.sh ]]; then
+    scheme="https"; behind_proxy=""
+  fi
+  output "Auto-configuring Location + Node 'barz tampan' for $fqdn ..."
+  mkdir -p /etc/pterodactyl /var/lib/pterodactyl/volumes /var/run/wings
+  (cd "$PANEL_DIR" && "$PHP_BIN" artisan barztyl:auto-node --fqdn="$fqdn" --scheme="$scheme" $behind_proxy --write-config=/etc/pterodactyl/config.yml)
+  systemctl daemon-reload
+  systemctl enable docker wings
+  systemctl restart docker
+  systemctl restart wings
+  sleep 3
+  if curl -sS -o /dev/null --max-time 5 "http://127.0.0.1:8080/api/system" 2>/dev/null || systemctl is-active --quiet wings; then
+    success "Wings auto-configured and restarted. Location/Node: barz tampan, allocations $fqdn (alias barz) 25565-25800."
+  else
+    warning "Wings service restarted but local API check failed. Inspect: journalctl -u wings -n 80 --no-pager"
+    systemctl status wings --no-pager || true
+  fi
+  # If public FQDN:8080 is not reachable from the panel itself (common behind
+  # boxd/proxy), fall back to loopback for panel->Wings while keeping the
+  # allocation IP as the panel domain.
+  if ! curl -sS -o /dev/null --max-time 5 "$scheme://$fqdn:8080/api/system" 2>/dev/null; then
+    warning "$fqdn:8080 is not reachable from this machine. Falling back node FQDN to 127.0.0.1 for panel-to-Wings connection."
+    (cd "$PANEL_DIR" && "$PHP_BIN" artisan barztyl:auto-node --fqdn="127.0.0.1" --scheme=http --behind-proxy --write-config=/etc/pterodactyl/config.yml)
+    # Keep allocations on the public domain/alias requested by the owner.
+    (cd "$PANEL_DIR" && "$PHP_BIN" artisan tinker --execute="\\Pterodactyl\\Models\\Allocation::where('ip_alias','barz')->update(['ip'=>'$fqdn']);" >/dev/null 2>&1 || true)
+    systemctl restart wings
+    sleep 2
+    systemctl is-active --quiet wings && success "Wings restarted with loopback node connection." || warning "Wings is not active; check journalctl -u wings -n 80 --no-pager"
+  fi
+}
+
 ask_dbhost() {
   printf '* Do you want to automatically configure a user for database hosts? (y/N): '
   local answer; read -r answer
@@ -1074,7 +1121,7 @@ wings_goodbye() {
   echo; brake 70
   output "Wings installation completed"
   output ""
-  output "To continue, you need to configure Wings to run with your panel"
+  output "Location, Node, allocations and Wings config were auto-configured when the panel is on this machine."
   output "Please refer to the official guide, $(hyperlink "https://docs.pterodactyl.io/v2/wings/installing#configuring-wings")"
   output ""
   output "You can either copy the configuration file from the panel manually to /etc/pterodactyl/config.yml"
@@ -1100,12 +1147,7 @@ wings_ui() {
     systemctl daemon-reload
     systemctl enable docker wings
     systemctl start docker
-    if [[ -f /etc/pterodactyl/config.yml ]]; then
-      systemctl restart wings
-      success "Wings configuration found and service restarted."
-    else
-      warning "Wings is installed but /etc/pterodactyl/config.yml does not exist yet. Create a Location and Node in the panel, then copy/auto-deploy the node configuration."
-    fi
+    auto_configure_wings
     return 0
   fi
   welcome wings
@@ -1319,6 +1361,7 @@ wings_install() {
   wings_service
   [[ "$CONFIGURE_DBHOST" == true ]] && configure_dbhost
   [[ "$CONFIGURE_LETSENCRYPT" == true ]] && wings_letsencrypt
+  auto_configure_wings
 }
 
 # ---------------- Uninstall ----------------
