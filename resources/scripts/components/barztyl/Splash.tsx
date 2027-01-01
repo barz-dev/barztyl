@@ -24,7 +24,7 @@ export default function Splash({ background }: { background?: string }) {
 
     if (!videoFailed) {
         return (
-            <div className='fixed inset-0 z-[100] overflow-hidden bg-black text-white' aria-label='Barztyl splash video'>
+            <div className='fixed inset-0 z-[100] flex items-center justify-center overflow-hidden bg-black text-white' aria-label='Barztyl splash video'>
                 <video
                     ref={videoRef}
                     src={`${videoUrl}${videoUrl.includes('?') ? '&' : '?'}v=3`}
@@ -35,7 +35,7 @@ export default function Splash({ background }: { background?: string }) {
                     onTimeUpdate={(event) => setSeconds(Math.floor(event.currentTarget.currentTime))}
                     onEnded={() => setVisible(false)}
                     onError={() => setVideoFailed(true)}
-                    className='h-full w-full object-cover'
+                    className='max-h-full max-w-full object-contain'
                 />
                 <div className='absolute bottom-6 left-1/2 -translate-x-1/2 rounded-full bg-black/55 px-5 py-2 text-xs font-black uppercase tracking-[.3em] shadow-2xl backdrop-blur'>
                     Barztyl · {seconds}s
