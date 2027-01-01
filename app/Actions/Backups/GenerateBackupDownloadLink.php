@@ -36,7 +36,7 @@ final readonly class GenerateBackupDownloadLink implements GeneratesBackupDownlo
             claims: ['backup_uuid' => $backup->uuid, 'server_uuid' => $backup->server->uuid],
         );
 
-        return sprintf('%s/download/backup?token=%s', $backup->server->node->getConnectionAddress(), $token->toString());
+        return sprintf('%s/download/backup?token=%s', $backup->server->node->getPublicConnectionAddress(), $token->toString());
     }
 
     private function getS3BackupUrl(Backup $backup): string
