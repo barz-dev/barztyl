@@ -155,6 +155,7 @@ describe('session queries', () => {
                     locale: 'de',
                     backgroundUrl: '',
                     heroImageUrl: '',
+                    splashVideoUrl: '',
                     welcomeTitle: 'Welcome',
                     welcomeText: '',
                     announcement: '',

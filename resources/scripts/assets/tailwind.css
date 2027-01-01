@@ -50,7 +50,7 @@
     --sidebar-border: #3a3a3a;
 }
 body { font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace; }
-button, input, select, textarea { border-radius: 12px; }
+button, input, select, textarea { border-radius: 16px; }
 
 /* Keep scrolling cheap: no fixed backgrounds, blur, or delayed reveals. */
 html { scroll-behavior: smooth; }
@@ -81,11 +81,11 @@ button:active, a:active { transform: scale(.98); }
 .barztyl-splash-img { animation: barztyl-splash-img 3.2s ease-out forwards; }
 
 /* Reviactyl-inspired soft 3D surfaces */
-.bg-card, .bg-popover { border-radius: 20px; box-shadow: 0 18px 40px rgba(0,0,0,.16), 0 3px 0 rgba(0,0,0,.08), inset 0 1px 0 rgba(255,255,255,.08); }
-button { box-shadow: 0 6px 16px rgba(0,0,0,.14); transition: transform 160ms ease, box-shadow 160ms ease, filter 160ms ease; }
+.bg-card, .bg-popover { border-radius: 28px; box-shadow: 0 28px 60px rgba(0,0,0,.24), 0 6px 0 rgba(0,0,0,.12), inset 0 1px 0 rgba(255,255,255,.14); }
+button { border-radius: 999px; box-shadow: 0 10px 24px rgba(0,0,0,.2), 0 3px 0 rgba(0,0,0,.14), inset 0 1px 0 rgba(255,255,255,.16); transition: transform 160ms ease, box-shadow 160ms ease, filter 160ms ease; }
 button:hover { transform: translateY(-2px); box-shadow: 0 12px 24px rgba(0,0,0,.2); }
 button:active { transform: translateY(1px) scale(.98); box-shadow: 0 3px 8px rgba(0,0,0,.16); }
 input, select, textarea { box-shadow: inset 0 2px 6px rgba(0,0,0,.12), 0 1px 0 rgba(255,255,255,.06); }
-.barztyl-card3d { border: 1px solid var(--border); border-radius: 24px; box-shadow: 0 24px 50px rgba(0,0,0,.2), 0 4px 0 rgba(0,0,0,.1), inset 0 1px 0 rgba(255,255,255,.1); }
+.barztyl-card3d { border: 1px solid var(--border); border-radius: 32px; box-shadow: 0 32px 70px rgba(0,0,0,.28), 0 7px 0 rgba(0,0,0,.14), inset 0 1px 0 rgba(255,255,255,.16); }
 .barztyl-input { border: 1px solid var(--border); background: var(--background); padding: .75rem 1rem; }
-.barztyl-btn { border-radius: 14px; }
+.barztyl-btn { border-radius: 999px; }

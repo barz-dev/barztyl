@@ -37,6 +37,7 @@ export interface GeneralSettingsValues {
     locale: string;
     backgroundUrl: string;
     heroImageUrl: string;
+    splashVideoUrl: string;
     welcomeTitle: string;
     welcomeText: string;
     announcement: string;
@@ -100,6 +101,7 @@ export const updateAdminGeneralSettingsInput = (
         appearance: {
             background_url: values.backgroundUrl,
             hero_image_url: values.heroImageUrl,
+            splash_video_url: values.splashVideoUrl,
             welcome_title: values.welcomeTitle,
             welcome_text: values.welcomeText,
             announcement: values.announcement,
@@ -163,6 +165,7 @@ export const useUpdateAdminGeneralSettings = () => {
                     ? {
                           background_url: (body as unknown as { appearance: Record<string, string> }).appearance.background_url,
                           hero_image_url: (body as unknown as { appearance: Record<string, string> }).appearance.hero_image_url,
+                          splash_video_url: (body as unknown as { appearance: Record<string, string> }).appearance.splash_video_url,
                           welcome_title: (body as unknown as { appearance: Record<string, string> }).appearance.welcome_title,
                           welcome_text: (body as unknown as { appearance: Record<string, string> }).appearance.welcome_text,
                           announcement: (body as unknown as { appearance: Record<string, string> }).appearance.announcement,

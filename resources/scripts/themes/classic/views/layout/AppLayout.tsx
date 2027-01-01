@@ -6,7 +6,7 @@ import { getBootstrapSiteSettings } from '@/bootstrap';
 import Splash from '@/components/barztyl/Splash';
 
 const navItemClass = [
-    'flex h-full shrink-0 items-center px-3 sm:px-6 no-underline text-muted-foreground cursor-pointer',
+    'm-1 flex h-11 shrink-0 items-center rounded-full px-3 sm:px-5 no-underline text-muted-foreground cursor-pointer shadow-[0_8px_20px_rgba(0,0,0,.16),inset_0_1px_0_rgba(255,255,255,.12)]',
     'transition-[background-color,border-color,color,box-shadow] duration-150 hover:bg-popover hover:border-border active:bg-popover/80',
     'hover:text-foreground active:text-foreground',
     'hover:shadow-navigation-active active:shadow-navigation-active',
@@ -106,10 +106,10 @@ export default function AppLayout({ model, className, children }: ViewProps<'lay
     const appearance = getBootstrapSiteSettings()?.appearance;
     const background = appearance?.background_url;
     const [showBackToTop, setShowBackToTop] = useState(false);
-    const [hello, setHello] = useState(true);
+    const [now, setNow] = useState(() => new Date());
     const [accent, setAccent] = useState(() => localStorage.getItem('barztyl-accent') || '#2563eb');
     useEffect(() => { document.documentElement.style.setProperty('--accent', accent); localStorage.setItem('barztyl-accent', accent); }, [accent]);
-    useEffect(() => { const t = setTimeout(() => setHello(false), 5700); return () => clearTimeout(t); }, []);
+    useEffect(() => { const t = setInterval(() => setNow(new Date()), 1000); return () => clearInterval(t); }, []);
     useEffect(() => {
         const reduced = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
         const onScroll = () => setShowBackToTop(window.scrollY > 600);
@@ -152,22 +152,22 @@ export default function AppLayout({ model, className, children }: ViewProps<'lay
     return (
         <div className={className} style={background ? { backgroundImage: `linear-gradient(color-mix(in srgb, var(--background) 94%, transparent), color-mix(in srgb, var(--background) 97%, transparent)), url(${background})`, backgroundSize: 'cover', backgroundPosition: 'center top', backgroundRepeat: 'no-repeat', minHeight: '100vh' } : undefined}>
             <Splash background={background} />
-            {hello && <div className='fixed left-1/2 top-20 z-[90] -translate-x-1/2 border border-border bg-foreground px-5 py-3 font-black text-background shadow-xl'>Hello, {model.user.username} 👋</div>}
+            {(() => { const h = now.getHours(); const night = h >= 18 || h < 5; const greet = night ? 'Selamat malam' : h < 11 ? 'Selamat pagi' : h < 15 ? 'Selamat siang' : 'Selamat sore'; const clock = now.toLocaleTimeString('id-ID', { hour: '2-digit', minute: '2-digit', second: '2-digit', hour12: false }); return <div className='mx-auto mt-3 flex w-fit max-w-[calc(100%-2rem)] items-center gap-3 rounded-full border border-border bg-card px-5 py-2.5 shadow-[0_18px_40px_rgba(0,0,0,.22),0_4px_0_rgba(0,0,0,.12),inset_0_1px_0_rgba(255,255,255,.14)]'><span className='text-xl'>{night ? '🌃' : '☀️'}</span><span className='font-black'>{greet}, @{model.user.username}</span><span className='rounded-full bg-foreground px-3 py-1 text-xs font-black tabular-nums text-background'>{clock}</span></div>; })()}
             <NavigationBar model={model} />
             <Main>{children}</Main>
             <footer className='mx-auto flex w-full max-w-panel flex-wrap justify-between gap-2 px-4 pb-24 pt-8 text-[10px] font-black uppercase tracking-[.28em] text-muted-foreground sm:px-6 lg:pb-8'>
                 <span>{appearance?.footer_text || 'BARZTYL — BUILT WITH CURIOSITY'}</span><span>Chat expires in 12H</span>
             </footer>
-            <nav className='fixed inset-x-3 bottom-3 z-50 flex flex-nowrap overflow-x-auto border border-border bg-card shadow-none lg:hidden'>
+            <nav className='fixed inset-x-3 bottom-3 z-50 flex flex-nowrap overflow-x-auto rounded-full border border-border bg-card shadow-[0_24px_50px_rgba(0,0,0,.28),inset_0_1px_0_rgba(255,255,255,.14)] lg:hidden'>
                 {model.links.map((link) => (
-                    <PanelLink key={link.id} destination={link.destination} exact={link.exact} aria-label={`Mobile ${link.label}`} className='flex shrink-0 flex-col items-center gap-1 px-3 py-3 text-[10px] font-black uppercase tracking-wider text-muted-foreground no-underline data-[status=active]:text-blue-500'>
+                    <PanelLink key={link.id} destination={link.destination} exact={link.exact} aria-label={`Mobile ${link.label}`} className='m-1 flex shrink-0 flex-col items-center gap-1 rounded-full px-3 py-2.5 text-[10px] font-black uppercase tracking-wider text-muted-foreground no-underline data-[status=active]:text-blue-500'>
                         <LinkIcon link={link} user={model.user} />{link.id === 'account' ? 'Account' : link.label}
                     </PanelLink>
                 ))}
             </nav>
-            <div className='fixed bottom-24 left-4 z-50 hidden items-center gap-1 border border-border bg-card p-2 md:flex lg:bottom-6' aria-label='Accent color'>{['#2563eb','#dc2626','#16a34a','#9333ea','#ea580c','#0891b2'].map(c=><button key={c} type='button' aria-label={`Accent ${c}`} onClick={()=>setAccent(c)} className='h-4 w-4 border border-border' style={{background:c}} />)}</div>
+            <div className='fixed bottom-24 left-4 z-50 hidden items-center gap-1 rounded-full border border-border bg-card p-2 shadow-[0_18px_40px_rgba(0,0,0,.22)] md:flex lg:bottom-6' aria-label='Accent color'>{['#2563eb','#dc2626','#16a34a','#9333ea','#ea580c','#0891b2'].map(c=><button key={c} type='button' aria-label={`Accent ${c}`} onClick={()=>setAccent(c)} className='h-4 w-4 rounded-full border border-border shadow-md' style={{background:c}} />)}</div>
             {showBackToTop && (
-                <button type='button' aria-label='Back to top' onClick={() => window.scrollTo({ top: 0, behavior: 'smooth' })} className='barztyl-magnetic fixed bottom-24 right-4 z-50 flex h-11 w-11 items-center justify-center border border-border bg-foreground text-background lg:bottom-6'>
+                <button type='button' aria-label='Back to top' onClick={() => window.scrollTo({ top: 0, behavior: 'smooth' })} className='barztyl-magnetic fixed bottom-24 right-4 z-50 flex h-11 w-11 items-center justify-center rounded-full border border-border bg-foreground text-background shadow-[0_18px_40px_rgba(0,0,0,.28)] lg:bottom-6'>
                     <ArrowUp size={18} />
                 </button>
             )}

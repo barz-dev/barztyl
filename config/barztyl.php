@@ -27,6 +27,7 @@ return [
     'appearance' => [
         'background_url' => '/images/barztyl-anime-background.webp',
         'hero_image_url' => '/images/barztyl-anime-background.webp',
+        'splash_video_url' => '/videos/barztyl-splash.mp4',
         'welcome_title' => 'Welcome to Barztyl',
         'welcome_text' => 'Your servers, community, and control room in one archive.',
         'announcement' => '',
