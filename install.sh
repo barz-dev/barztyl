@@ -998,6 +998,18 @@ user_panel_install() {
     -e "s|^QUEUE_CONNECTION=.*|QUEUE_CONNECTION=sync|" \
     -e "s|^APP_SERVICE_AUTHOR=.*|APP_SERVICE_AUTHOR=$EMAIL|" .env
   grep -q '^APP_KEY=base64:' .env || "$PHP_BIN" artisan key:generate --force
+  if ! "$PHP_BIN" -m | grep -qi '^pdo_sqlite$'; then
+    # Container fallback uses SQLite; the driver is not in the normal panel deps.
+    if [[ "$(id -u)" == "0" ]] && command -v apt-get >/dev/null 2>&1; then
+      output "Installing PHP SQLite driver for container mode..."
+      apt-get update -y || true
+      DEBIAN_FRONTEND=noninteractive apt-get install -y "php${PHP_VERSION}-sqlite3" || DEBIAN_FRONTEND=noninteractive apt-get install -y php-sqlite3 || true
+    fi
+  fi
+  if ! "$PHP_BIN" -m | grep -qi '^pdo_sqlite$'; then
+    error "PHP pdo_sqlite driver is missing. Install php${PHP_VERSION}-sqlite3 (or ask the container provider to include it), then re-run the installer."
+    exit 1
+  fi
   "$PHP_BIN" artisan migrate --seed --force
   local user_count
   user_count="$("$PHP_BIN" artisan tinker --execute='echo \Pterodactyl\Models\User::count();' 2>/dev/null | tail -n1 || echo 0)"
