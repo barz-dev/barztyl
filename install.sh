@@ -1045,6 +1045,18 @@ user_panel_install() {
   fi
   ensure_splash_video
   "$PHP_BIN" artisan optimize:clear || true
+  # Optional named Cloudflare Tunnel token: with it the panel keeps its own
+  # domain (e.g. panel.example.com) across restarts. Without it a quick
+  # tunnel is used and the trycloudflare URL changes every restart.
+  if [[ ! -s "$HOME/.barztyl-tunnel-token" ]]; then
+    output "Container mode exposes the panel through a Cloudflare Tunnel."
+    output "Paste a named tunnel token to keep domain $FQDN across restarts, or press Enter for a temporary trycloudflare URL."
+    read -rsp "* Cloudflare Tunnel token (optional): " tunnel_token; echo
+    if [[ -n "$tunnel_token" ]]; then
+      printf '%s' "$tunnel_token" > "$HOME/.barztyl-tunnel-token"
+      chmod 600 "$HOME/.barztyl-tunnel-token"
+    fi
+  fi
   cat > "$HOME/start-barztyl.sh" <<EOS
 #!/usr/bin/env bash
 cd "$PANEL_DIR"
@@ -1076,17 +1088,24 @@ if [ -x "$HOME/.local/bin/cloudflared" ]; then
   pkill -f "cloudflared tunnel" 2>/dev/null || true
   sleep 1
   : > "$HOME/barztyl-tunnel.log"
-  setsid nohup "$HOME/.local/bin/cloudflared" tunnel --no-autoupdate --url "http://127.0.0.1:$BARZTYL_PORT" > "$HOME/barztyl-tunnel.log" 2>&1 < /dev/null &
-  for _ in \$(seq 1 15); do
-    sleep 2
-    tunnel_url="\$(grep -oE 'https://[a-z0-9-]+\\.trycloudflare\\.com' "$HOME/barztyl-tunnel.log" | head -n1 || true)"
-    [ -n "\$tunnel_url" ] && break
-  done
-  if [ -n "\${tunnel_url:-}" ]; then
-    echo "\$tunnel_url" > "$HOME/barztyl-tunnel-url.txt"
-    echo "Barztyl tunnel URL: \$tunnel_url"
+  if [ -s "$HOME/.barztyl-tunnel-token" ]; then
+    # Named tunnel: domain stays fixed across restarts.
+    setsid nohup "$HOME/.local/bin/cloudflared" tunnel --no-autoupdate run --token "\$(cat "$HOME/.barztyl-tunnel-token")" > "$HOME/barztyl-tunnel.log" 2>&1 < /dev/null &
+    echo "https://$FQDN" > "$HOME/barztyl-tunnel-url.txt"
+    echo "Barztyl tunnel URL: https://$FQDN (named tunnel, domain fixed)"
   else
-    echo "Cloudflare tunnel did not report a URL yet; see $HOME/barztyl-tunnel.log"
+    setsid nohup "$HOME/.local/bin/cloudflared" tunnel --no-autoupdate --url "http://127.0.0.1:$BARZTYL_PORT" > "$HOME/barztyl-tunnel.log" 2>&1 < /dev/null &
+    for _ in \$(seq 1 15); do
+      sleep 2
+      tunnel_url="\$(grep -oE 'https://[a-z0-9-]+\\.trycloudflare\\.com' "$HOME/barztyl-tunnel.log" | head -n1 || true)"
+      [ -n "\$tunnel_url" ] && break
+    done
+    if [ -n "\${tunnel_url:-}" ]; then
+      echo "\$tunnel_url" > "$HOME/barztyl-tunnel-url.txt"
+      echo "Barztyl tunnel URL: \$tunnel_url"
+    else
+      echo "Cloudflare tunnel did not report a URL yet; see $HOME/barztyl-tunnel.log"
+    fi
   fi
 fi
 EOS
