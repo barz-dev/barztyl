@@ -1056,7 +1056,7 @@ if [ "$BARZTYL_PORT" = "80" ]; then
   pkill -x nginx 2>/dev/null || true
   sleep 1
 fi
-nohup "$PHP_BIN" artisan serve --host=0.0.0.0 --port=$BARZTYL_PORT > "$HOME/barztyl-panel.log" 2>&1 &
+setsid nohup "$PHP_BIN" artisan serve --host=0.0.0.0 --port=$BARZTYL_PORT --no-reload > "$HOME/barztyl-panel.log" 2>&1 < /dev/null &
 echo "Barztyl running on port $BARZTYL_PORT (log: $HOME/barztyl-panel.log)"
 EOS
   chmod +x "$HOME/start-barztyl.sh"
