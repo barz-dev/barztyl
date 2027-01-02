@@ -972,7 +972,13 @@ user_panel_install() {
   mkdir -p database storage/framework/cache storage/framework/sessions storage/framework/views bootstrap/cache
   touch database/database.sqlite
   "$PHP_BIN" "$HOME/.local/bin/composer.phar" install --no-dev --optimize-autoloader
-  if [[ -d node_modules && -f public/build/manifest.json && "$PANEL_UPDATED" != true ]]; then
+  if [[ -f public/assets-prebuilt.tar.gz.b64 ]]; then
+    # Container memory is often too small for the Vite/SDK build (OOM core dump),
+    # so container mode uses the prebuilt frontend shipped in the repo.
+    # The normal root/systemd flow still builds from source, unchanged.
+    output "Using prebuilt frontend for container mode (skipping npm build)..."
+    base64 -d public/assets-prebuilt.tar.gz.b64 | tar -xzf - -C public
+  elif [[ -d node_modules && -f public/assets/manifest.json && "$PANEL_UPDATED" != true ]]; then
     output "Frontend already built and panel code unchanged, skipping npm install/build."
   else
     [[ -d node_modules ]] || npm ci --include=dev || npm install --include=dev
