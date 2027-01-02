@@ -1,8 +1,9 @@
 import { useEffect, useRef, useState } from 'react';
 import { getBootstrapSiteSettings } from '@/bootstrap';
 
-export default function Splash({ background }: { background?: string }) {
-    const [visible, setVisible] = useState(true);
+export default function Splash({ background, oncePerSession }: { background?: string; oncePerSession?: boolean }) {
+    const [visible, setVisible] = useState(() => !oncePerSession || !sessionStorage.getItem('barztyl-splash-shown'));
+    useEffect(() => { sessionStorage.setItem('barztyl-splash-shown', '1'); }, []);
     const [videoFailed, setVideoFailed] = useState(false);
     const [seconds, setSeconds] = useState(0);
     const [soundOn, setSoundOn] = useState(false);
@@ -30,7 +31,7 @@ export default function Splash({ background }: { background?: string }) {
 
     if (!videoFailed) {
         return (
-            <div className='fixed inset-0 z-[100] flex items-center justify-center overflow-hidden bg-black text-white' aria-label='Barztyl splash video'>
+            <div onClick={() => { const v = videoRef.current; if (v && !soundOn) { v.muted = false; v.volume = 1; v.play().catch(() => undefined); setSoundOn(true); } }} className='fixed inset-0 z-[100] flex items-center justify-center overflow-hidden bg-black text-white' aria-label='Barztyl splash video'>
                 <video
                     ref={videoRef}
                     src={`${videoUrl}${videoUrl.includes('?') ? '&' : '?'}v=3`}
@@ -42,15 +43,8 @@ export default function Splash({ background }: { background?: string }) {
                     onError={() => setVideoFailed(true)}
                     className='max-h-full max-w-full object-contain'
                 />
-                <div className='absolute bottom-6 left-1/2 flex -translate-x-1/2 items-center gap-2'>
-                    <div className='rounded-full bg-black/55 px-5 py-2 text-xs font-black uppercase tracking-[.3em] shadow-2xl backdrop-blur'>
-                        Barztyl · {seconds}s
-                    </div>
-                    {!soundOn && (
-                        <button type='button' onClick={() => { const v = videoRef.current; if (v) { v.muted = false; v.volume = 1; v.play().catch(() => undefined); setSoundOn(true); } }} className='rounded-full bg-blue-600 px-5 py-2 text-xs font-black uppercase tracking-widest text-white shadow-2xl'>
-                            🔊 Suara
-                        </button>
-                    )}
+                <div className='absolute bottom-6 left-1/2 -translate-x-1/2 rounded-full bg-black/55 px-5 py-2 text-xs font-black uppercase tracking-[.3em] shadow-2xl backdrop-blur'>
+                    Barztyl · {seconds}s
                 </div>
             </div>
         );

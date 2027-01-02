@@ -1045,16 +1045,37 @@ user_panel_install() {
   fi
   ensure_splash_video
   "$PHP_BIN" artisan optimize:clear || true
-  # Optional named Cloudflare Tunnel token: with it the panel keeps its own
-  # domain (e.g. panel.example.com) across restarts. Without it a quick
-  # tunnel is used and the trycloudflare URL changes every restart.
-  if [[ ! -s "$HOME/.barztyl-tunnel-token" ]]; then
-    output "Container mode exposes the panel through a Cloudflare Tunnel."
-    output "Paste a named tunnel token to keep domain $FQDN across restarts, or press Enter for a temporary trycloudflare URL."
-    read -rsp "* Cloudflare Tunnel token (optional): " tunnel_token; echo
-    if [[ -n "$tunnel_token" ]]; then
-      printf '%s' "$tunnel_token" > "$HOME/.barztyl-tunnel-token"
-      chmod 600 "$HOME/.barztyl-tunnel-token"
+  # Cloudflare Tunnel setup (container only): log in via cloudflared CLI
+  # once, then create the tunnel + DNS route automatically so the panel
+  # keeps its domain across restarts. A pasted named-tunnel token also
+  # works; with neither, a temporary quick tunnel is used.
+  mkdir -p "$HOME/.local/bin" "$HOME/.cloudflared"
+  if [[ ! -x "$HOME/.local/bin/cloudflared" ]]; then
+    case "$(uname -m)" in x86_64) cf_arch=amd64 ;; aarch64|arm64) cf_arch=arm64 ;; *) cf_arch="" ;; esac
+    [[ -n "$cf_arch" ]] && curl -fsSL "https://github.com/cloudflare/cloudflared/releases/latest/download/cloudflared-linux-$cf_arch" -o "$HOME/.local/bin/cloudflared" && chmod +x "$HOME/.local/bin/cloudflared" || true
+  fi
+  if [[ -x "$HOME/.local/bin/cloudflared" && ! -s "$HOME/.barztyl-tunnel-token" && ! -f "$HOME/.cloudflared/cert.pem" ]]; then
+    output "Login Cloudflare sekarang biar domain $FQDN tetap selamanya (restart nggak ganti URL)."
+    read -rp "* Login Cloudflare via CLI? [Y/n]: " cf_answer
+    if [[ ! "$cf_answer" =~ ^[Nn] ]]; then
+      output "Buka link yang muncul, login, pilih domain kamu, lalu balik ke sini."
+      "$HOME/.local/bin/cloudflared" tunnel login || warning "Cloudflare login belum selesai; fallback quick tunnel."
+    fi
+  fi
+  if [[ -x "$HOME/.local/bin/cloudflared" && -f "$HOME/.cloudflared/cert.pem" ]]; then
+    "$HOME/.local/bin/cloudflared" tunnel create barztyl >/dev/null 2>&1 || true
+    tunnel_id="$(basename "$(ls "$HOME"/.cloudflared/*.json 2>/dev/null | head -n1)" .json)"
+    if [[ -n "$tunnel_id" && "$tunnel_id" != "." ]]; then
+      cat > "$HOME/.cloudflared/config.yml" <<EOF
+tunnel: $tunnel_id
+credentials-file: $HOME/.cloudflared/$tunnel_id.json
+ingress:
+  - hostname: $FQDN
+    service: http://127.0.0.1:$BARZTYL_PORT
+  - service: http_status:404
+EOF
+      "$HOME/.local/bin/cloudflared" tunnel route dns barztyl "$FQDN" >/dev/null 2>&1 || true
+      success "Cloudflare Tunnel siap: https://$FQDN"
     fi
   fi
   cat > "$HOME/start-barztyl.sh" <<EOS
@@ -1088,7 +1109,11 @@ if [ -x "$HOME/.local/bin/cloudflared" ]; then
   pkill -f "cloudflared tunnel" 2>/dev/null || true
   sleep 1
   : > "$HOME/barztyl-tunnel.log"
-  if [ -s "$HOME/.barztyl-tunnel-token" ]; then
+  if [ -f "$HOME/.cloudflared/config.yml" ]; then
+    setsid nohup "$HOME/.local/bin/cloudflared" tunnel --no-autoupdate --config "$HOME/.cloudflared/config.yml" run > "$HOME/barztyl-tunnel.log" 2>&1 < /dev/null &
+    echo "https://$FQDN" > "$HOME/barztyl-tunnel-url.txt"
+    echo "Barztyl tunnel URL: https://$FQDN (named tunnel, domain fixed)"
+  elif [ -s "$HOME/.barztyl-tunnel-token" ]; then
     # Named tunnel: domain stays fixed across restarts.
     setsid nohup "$HOME/.local/bin/cloudflared" tunnel --no-autoupdate run --token "\$(cat "$HOME/.barztyl-tunnel-token")" > "$HOME/barztyl-tunnel.log" 2>&1 < /dev/null &
     echo "https://$FQDN" > "$HOME/barztyl-tunnel-url.txt"
@@ -1124,7 +1149,26 @@ EOS
     ss -tlnp 2>/dev/null | grep -E ":$BARZTYL_PORT\\b" || true
   fi
   output "Container user mode done. Panel: $app_url (port $BARZTYL_PORT). Restart anytime: bash ~/start-barztyl.sh"
-  warning "Wings/Docker cannot run without root/privileged container; panel-only mode installed."
+  echo ""
+  echo "##############################################################"
+  echo "* MODE CONTAINER (panel-only) - baca ini dulu:"
+  echo "*"
+  echo "* - Panel jalan, tapi Wings/Docker TIDAK bisa jalan di container"
+  echo "*   biasa (butuh root/privileged: cgroups, network, iptables)."
+  echo "* - Artinya server TIDAK bisa di-create/start dari panel ini"
+  echo "*   selama belum ada node yang tersambung."
+  echo "* - Biar bisa create/start server: tambah node manual dari"
+  echo "*   mesin lain yang punya akses root (VPS root/systemd),"
+  echo "*   install Wings di sana, lalu sambungkan ke panel ini"
+  echo "*   lewat Admin -> Nodes -> Create Node + Configuration."
+  echo "* - Fitur panel lain tetap jalan: login, user, global chat,"
+  echo "*   support ticket, MCP, leaderboard, resource limits."
+  echo "* - Panel jalan sebagai proses background. Kalau container"
+  echo "*   restart, jalanin lagi: bash ~/start-barztyl.sh"
+  echo "* - Akses publik lewat Cloudflare Tunnel (otomatis di start"
+  echo "*   script). Login Cloudflare sekali biar domain tetap;"
+  echo "*   tanpa login, URL trycloudflare ganti tiap restart."
+  echo "##############################################################"
 }
 
 panel_install() {
