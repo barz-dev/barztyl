@@ -1050,14 +1050,29 @@ user_panel_install() {
 cd "$PANEL_DIR"
 export PHP_CLI_SERVER_WORKERS=4
 pkill -f "artisan serve.*--port=$BARZTYL_PORT" 2>/dev/null || true
-if [ "$BARZTYL_PORT" = "80" ] && command -v nginx >/dev/null 2>&1; then nginx -s quit 2>/dev/null || true; sleep 1; fi
+if [ "$BARZTYL_PORT" = "80" ]; then
+  nginx -s quit 2>/dev/null || true
+  sleep 1
+  pkill -x nginx 2>/dev/null || true
+  sleep 1
+fi
 nohup "$PHP_BIN" artisan serve --host=0.0.0.0 --port=$BARZTYL_PORT > "$HOME/barztyl-panel.log" 2>&1 &
 echo "Barztyl running on port $BARZTYL_PORT (log: $HOME/barztyl-panel.log)"
 EOS
   chmod +x "$HOME/start-barztyl.sh"
   bash "$HOME/start-barztyl.sh"
-  sleep 3
-  curl -fsS -o /dev/null --max-time 10 "http://127.0.0.1:$BARZTYL_PORT/" && success "Panel health check passed on port $BARZTYL_PORT." || warning "Panel started but health check failed; see $HOME/barztyl-panel.log"
+  local health_ok=false
+  for _ in 1 2 3 4 5; do
+    sleep 2
+    if curl -fsS -o /dev/null --max-time 10 "http://127.0.0.1:$BARZTYL_PORT/"; then health_ok=true; break; fi
+  done
+  if [[ "$health_ok" == true ]]; then
+    success "Panel health check passed on port $BARZTYL_PORT."
+  else
+    warning "Panel started but health check failed. Last panel log lines:"
+    tail -n 30 "$HOME/barztyl-panel.log" || true
+    ss -tlnp 2>/dev/null | grep -E ":$BARZTYL_PORT\\b" || true
+  fi
   output "Container user mode done. Panel: $app_url (port $BARZTYL_PORT). Restart anytime: bash ~/start-barztyl.sh"
   warning "Wings/Docker cannot run without root/privileged container; panel-only mode installed."
 }
