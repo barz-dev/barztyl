@@ -151,7 +151,7 @@ export default function AppLayout({ model, className, children }: ViewProps<'lay
     }, []);
     return (
         <div className={className} style={background ? { backgroundImage: `linear-gradient(color-mix(in srgb, var(--background) 94%, transparent), color-mix(in srgb, var(--background) 97%, transparent)), url(${background})`, backgroundSize: 'cover', backgroundPosition: 'center top', backgroundRepeat: 'no-repeat', minHeight: '100vh' } : undefined}>
-            <Splash background={background} />
+            <Splash background={background} oncePerSession />
             {(() => { const h = now.getHours(); const night = h >= 18 || h < 5; const greet = night ? 'Selamat malam' : h < 11 ? 'Selamat pagi' : h < 15 ? 'Selamat siang' : 'Selamat sore'; const clock = now.toLocaleTimeString('id-ID', { hour: '2-digit', minute: '2-digit', second: '2-digit', hour12: false }); return <div className='mx-auto mt-3 flex w-fit max-w-[calc(100%-2rem)] items-center gap-3 rounded-full border border-border bg-card px-5 py-2.5 shadow-[0_18px_40px_rgba(0,0,0,.22),0_4px_0_rgba(0,0,0,.12),inset_0_1px_0_rgba(255,255,255,.14)]'><span className='text-xl'>{night ? '🌃' : '☀️'}</span><span className='font-black'>{greet}, @{model.user.username}</span><span className='rounded-full bg-foreground px-3 py-1 text-xs font-black tabular-nums text-background'>{clock}</span></div>; })()}
             <NavigationBar model={model} />
             <Main>{children}</Main>
