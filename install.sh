@@ -1010,6 +1010,13 @@ user_panel_install() {
     error "PHP pdo_sqlite driver is missing. Install php${PHP_VERSION}-sqlite3 (or ask the container provider to include it), then re-run the installer."
     exit 1
   fi
+  # A half-created SQLite file (migrations table only, from a failed run)
+  # blocks Laravel from loading database/schema/sqlite-schema.sql. Reset it
+  # when there is no users table yet, i.e. no real panel data to lose.
+  if ! DB_DATABASE="$PANEL_DIR/database/database.sqlite" "$PHP_BIN" -r '$db=new PDO("sqlite:".getenv("DB_DATABASE")); exit($db->query("SELECT count(*) FROM sqlite_master WHERE type=\"table\" AND name=\"users\"")->fetchColumn() ? 0 : 1);' 2>/dev/null; then
+    rm -f database/database.sqlite
+    touch database/database.sqlite
+  fi
   "$PHP_BIN" artisan migrate --seed --force
   local user_count
   user_count="$("$PHP_BIN" artisan tinker --execute='echo \Pterodactyl\Models\User::count();' 2>/dev/null | tail -n1 || echo 0)"
