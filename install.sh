@@ -1074,7 +1074,7 @@ ingress:
     service: http://127.0.0.1:$BARZTYL_PORT
   - service: http_status:404
 EOF
-      "$HOME/.local/bin/cloudflared" tunnel route dns barztyl "$FQDN" >/dev/null 2>&1 || true
+      "$HOME/.local/bin/cloudflared" tunnel route dns --overwrite-dns barztyl "$FQDN" || warning "DNS route gagal; hapus record lama $FQDN di Cloudflare lalu rerun."
       success "Cloudflare Tunnel siap: https://$FQDN"
     fi
   fi
