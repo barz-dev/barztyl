@@ -38,6 +38,9 @@ USER_EMAIL=""; USER_USERNAME=""; USER_FIRSTNAME=""; USER_LASTNAME=""; USER_PASSW
 ASSUME_SSL=false; CONFIGURE_LETSENCRYPT=false; CONFIGURE_FIREWALL=false
 PANEL_INSTALLED_IN_SESSION=false
 USER_MODE=false
+PANEL_UPDATED=false
+BARZTYL_PORT_EXPLICIT=false
+[[ -n "${BARZTYL_PORT:-}" ]] && BARZTYL_PORT_EXPLICIT=true
 BARZTYL_PORT="${BARZTYL_PORT:-8000}"
 
 # Wings answers
@@ -132,6 +135,15 @@ require_root() {
   fi
   mkdir -p "$(dirname "$LOG_PATH")"
   touch "$LOG_PATH"
+}
+
+# Root container without systemd: bind port 80 directly so the panel domain
+# reaches the panel without nginx. Only used by the container fallback paths;
+# the normal root/systemd flow is unchanged.
+container_fallback_port() {
+  if [[ ${EUID:-$(id -u)} -eq 0 && "$BARZTYL_PORT_EXPLICIT" == false ]]; then
+    BARZTYL_PORT=80
+  fi
 }
 
 detect_os() {
@@ -960,33 +972,51 @@ user_panel_install() {
   mkdir -p database storage/framework/cache storage/framework/sessions storage/framework/views bootstrap/cache
   touch database/database.sqlite
   "$PHP_BIN" "$HOME/.local/bin/composer.phar" install --no-dev --optimize-autoloader
-  npm ci --include=dev || npm install --include=dev
-  build_frontend
+  if [[ -d node_modules && -f public/build/manifest.json && "$PANEL_UPDATED" != true ]]; then
+    output "Frontend already built and panel code unchanged, skipping npm install/build."
+  else
+    [[ -d node_modules ]] || npm ci --include=dev || npm install --include=dev
+    build_frontend
+  fi
   local app_url="http://$FQDN"
   [[ "$FQDN" == *.boxd.sh ]] && app_url="https://$FQDN"
+  # Use | as the sed delimiter: values contain / (timezone, paths) and @ (email).
   sed -i \
-    -e "s@^APP_URL=.*@APP_URL=$app_url@" \
-    -e "s@^APP_TIMEZONE=.*@APP_TIMEZONE=$TIMEZONE@" \
-    -e "s@^DB_CONNECTION=.*@DB_CONNECTION=sqlite@" \
-    -e "s@^DB_DATABASE=.*@DB_DATABASE=$PANEL_DIR/database/database.sqlite@" \
-    -e "s@^CACHE_STORE=.*@CACHE_STORE=file@" \
-    -e "s@^CACHE_DRIVER=.*@CACHE_DRIVER=file@" \
-    -e "s@^SESSION_DRIVER=.*@SESSION_DRIVER=file@" \
-    -e "s@^QUEUE_CONNECTION=.*@QUEUE_CONNECTION=sync@" \
-    -e "s@^APP_SERVICE_AUTHOR=.*@APP_SERVICE_AUTHOR=$EMAIL@" .env
+    -e "s|^APP_URL=.*|APP_URL=$app_url|" \
+    -e "s|^APP_TIMEZONE=.*|APP_TIMEZONE=$TIMEZONE|" \
+    -e "s|^DB_CONNECTION=.*|DB_CONNECTION=sqlite|" \
+    -e "s|^DB_DATABASE=.*|DB_DATABASE=$PANEL_DIR/database/database.sqlite|" \
+    -e "s|^CACHE_STORE=.*|CACHE_STORE=file|" \
+    -e "s|^CACHE_DRIVER=.*|CACHE_DRIVER=file|" \
+    -e "s|^SESSION_DRIVER=.*|SESSION_DRIVER=file|" \
+    -e "s|^QUEUE_CONNECTION=.*|QUEUE_CONNECTION=sync|" \
+    -e "s|^APP_SERVICE_AUTHOR=.*|APP_SERVICE_AUTHOR=$EMAIL|" .env
   grep -q '^APP_KEY=base64:' .env || "$PHP_BIN" artisan key:generate --force
   "$PHP_BIN" artisan migrate --seed --force
   local user_count
   user_count="$("$PHP_BIN" artisan tinker --execute='echo \Pterodactyl\Models\User::count();' 2>/dev/null | tail -n1 || echo 0)"
+  USER_EMAIL="${USER_EMAIL:-$EMAIL}"
   if [[ "$user_count" == "0" && -n "$USER_EMAIL" ]]; then
-    "$PHP_BIN" artisan p:user:make --email="$USER_EMAIL" --username="$USER_USERNAME" --name-first="$USER_FIRSTNAME" --name-last="$USER_LASTNAME" --password="$USER_PASSWORD" --admin=1 || true
+    [[ -z "$USER_USERNAME" || "$USER_USERNAME" == "(existing)" ]] && USER_USERNAME="barz"
+    [[ -z "$USER_FIRSTNAME" || "$USER_FIRSTNAME" == "(existing)" ]] && USER_FIRSTNAME="barz"
+    [[ -z "$USER_LASTNAME" || "$USER_LASTNAME" == "(existing)" ]] && USER_LASTNAME="dev"
+    if [[ -z "$USER_PASSWORD" ]]; then
+      warning "The SQLite database is still empty, so the admin account must be created now."
+      while true; do password_input USER_PASSWORD "Password for the initial admin account: " "Password cannot be empty"; valid_admin_password "$USER_PASSWORD" && break; done
+    fi
+    if ! "$PHP_BIN" artisan p:user:make --email="$USER_EMAIL" --username="$USER_USERNAME" --name-first="$USER_FIRSTNAME" --name-last="$USER_LASTNAME" --password="$USER_PASSWORD" --admin=1; then
+      error "Failed to create the admin account. Fix the error above and re-run the installer."
+      exit 1
+    fi
   fi
   ensure_splash_video
   "$PHP_BIN" artisan optimize:clear || true
   cat > "$HOME/start-barztyl.sh" <<EOS
 #!/usr/bin/env bash
 cd "$PANEL_DIR"
+export PHP_CLI_SERVER_WORKERS=4
 pkill -f "artisan serve.*--port=$BARZTYL_PORT" 2>/dev/null || true
+if [ "$BARZTYL_PORT" = "80" ] && command -v nginx >/dev/null 2>&1; then nginx -s quit 2>/dev/null || true; sleep 1; fi
 nohup "$PHP_BIN" artisan serve --host=0.0.0.0 --port=$BARZTYL_PORT > "$HOME/barztyl-panel.log" 2>&1 &
 echo "Barztyl running on port $BARZTYL_PORT (log: $HOME/barztyl-panel.log)"
 EOS
@@ -1006,6 +1036,7 @@ panel_install() {
     if [[ "$HAS_SYSTEMD" == false ]]; then
       warning "MariaDB root access unavailable in this container. Falling back to SQLite container panel mode (no MariaDB/Redis/systemd needed)."
       USER_MODE=true
+      container_fallback_port
       user_panel_install
       return
     fi
@@ -1166,6 +1197,7 @@ panel_resume_install() {
     if [[ "$HAS_SYSTEMD" == false ]]; then
       warning "MariaDB root access unavailable in this container. Falling back to SQLite container panel mode."
       USER_MODE=true
+      container_fallback_port
       [[ "$USER_USERNAME" == "(existing)" ]] && USER_USERNAME="barz"
       [[ "$USER_FIRSTNAME" == "(existing)" ]] && USER_FIRSTNAME="barz"
       [[ "$USER_LASTNAME" == "(existing)" ]] && USER_LASTNAME="dev"
