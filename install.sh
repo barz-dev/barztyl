@@ -998,12 +998,13 @@ user_panel_install() {
     -e "s|^QUEUE_CONNECTION=.*|QUEUE_CONNECTION=sync|" \
     -e "s|^APP_SERVICE_AUTHOR=.*|APP_SERVICE_AUTHOR=$EMAIL|" .env
   grep -q '^APP_KEY=base64:' .env || "$PHP_BIN" artisan key:generate --force
-  if ! "$PHP_BIN" -m | grep -qi '^pdo_sqlite$'; then
-    # Container fallback uses SQLite; the driver is not in the normal panel deps.
+  if ! "$PHP_BIN" -m | grep -qi '^pdo_sqlite$' || ! command -v sqlite3 >/dev/null 2>&1; then
+    # Container fallback uses SQLite; the driver and the sqlite3 CLI (Laravel
+    # shells out to it to load the schema dump) are not in the normal panel deps.
     if [[ "$(id -u)" == "0" ]] && command -v apt-get >/dev/null 2>&1; then
       output "Installing PHP SQLite driver for container mode..."
       apt-get update -y || true
-      DEBIAN_FRONTEND=noninteractive apt-get install -y "php${PHP_VERSION}-sqlite3" || DEBIAN_FRONTEND=noninteractive apt-get install -y php-sqlite3 || true
+      DEBIAN_FRONTEND=noninteractive apt-get install -y "php${PHP_VERSION}-sqlite3" sqlite3 || DEBIAN_FRONTEND=noninteractive apt-get install -y php-sqlite3 sqlite3 || true
     fi
   fi
   if ! "$PHP_BIN" -m | grep -qi '^pdo_sqlite$'; then
