@@ -5,6 +5,7 @@ declare(strict_types=1);
 use Illuminate\Database\Migrations\Migration;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\File;
+use Illuminate\Support\Facades\Schema;
 
 return new class extends Migration
 {
@@ -17,6 +18,12 @@ return new class extends Migration
      */
     public function up(): void
     {
+        // Fresh database (e.g. SQLite container installs have no MySQL schema
+        // dump to record the legacy migrations): nothing to upgrade, skip.
+        if (!Schema::hasTable('users')) {
+            return;
+        }
+
         $expected = collect(File::files(database_path('legacy-migrations')))
             ->map(fn (SplFileInfo $file): string => $file->getBasename('.php'));
 
