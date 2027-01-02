@@ -996,6 +996,7 @@ user_panel_install() {
     -e "s|^CACHE_DRIVER=.*|CACHE_DRIVER=file|" \
     -e "s|^SESSION_DRIVER=.*|SESSION_DRIVER=file|" \
     -e "s|^QUEUE_CONNECTION=.*|QUEUE_CONNECTION=sync|" \
+    -e "s|^MAIL_MAILER=.*|MAIL_MAILER=log|" \
     -e "s|^APP_SERVICE_AUTHOR=.*|APP_SERVICE_AUTHOR=$EMAIL|" .env
   grep -q '^APP_KEY=base64:' .env || "$PHP_BIN" artisan key:generate --force
   if ! "$PHP_BIN" -m | grep -qi '^pdo_sqlite$' || ! command -v sqlite3 >/dev/null 2>&1; then
@@ -1023,9 +1024,16 @@ user_panel_install() {
   user_count="$("$PHP_BIN" artisan tinker --execute='echo \Pterodactyl\Models\User::count();' 2>/dev/null | tail -n1 || echo 0)"
   USER_EMAIL="${USER_EMAIL:-$EMAIL}"
   if [[ "$user_count" == "0" && -n "$USER_EMAIL" ]]; then
+    # Resume mode carries "(existing)" placeholders, but the SQLite database
+    # is empty, so ask for the admin identity like a fresh install does.
+    local answer=""
+    read -rp "* Admin email [$USER_EMAIL]: " answer; [[ -n "$answer" ]] && USER_EMAIL="$answer"
     [[ -z "$USER_USERNAME" || "$USER_USERNAME" == "(existing)" ]] && USER_USERNAME="barz"
+    read -rp "* Admin username [$USER_USERNAME]: " answer; [[ -n "$answer" ]] && USER_USERNAME="$answer"
     [[ -z "$USER_FIRSTNAME" || "$USER_FIRSTNAME" == "(existing)" ]] && USER_FIRSTNAME="barz"
+    read -rp "* Admin first name [$USER_FIRSTNAME]: " answer; [[ -n "$answer" ]] && USER_FIRSTNAME="$answer"
     [[ -z "$USER_LASTNAME" || "$USER_LASTNAME" == "(existing)" ]] && USER_LASTNAME="dev"
+    read -rp "* Admin last name [$USER_LASTNAME]: " answer; [[ -n "$answer" ]] && USER_LASTNAME="$answer"
     if [[ -z "$USER_PASSWORD" ]]; then
       warning "The SQLite database is still empty, so the admin account must be created now."
       while true; do password_input USER_PASSWORD "Password for the initial admin account: " "Password cannot be empty"; valid_admin_password "$USER_PASSWORD" && break; done
