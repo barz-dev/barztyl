@@ -1058,6 +1058,37 @@ if [ "$BARZTYL_PORT" = "80" ]; then
 fi
 setsid nohup "$PHP_BIN" artisan serve --host=0.0.0.0 --port=$BARZTYL_PORT --no-reload > "$HOME/barztyl-panel.log" 2>&1 < /dev/null &
 echo "Barztyl running on port $BARZTYL_PORT (log: $HOME/barztyl-panel.log)"
+# Container-only: expose the panel through a Cloudflare quick tunnel (no
+# account/key needed), because container providers often block port 80
+# behind their own nginx basic-auth proxy.
+mkdir -p "$HOME/.local/bin"
+if [ ! -x "$HOME/.local/bin/cloudflared" ]; then
+  case "\$(uname -m)" in
+    x86_64) cf_arch=amd64 ;;
+    aarch64|arm64) cf_arch=arm64 ;;
+    *) cf_arch="" ;;
+  esac
+  if [ -n "\$cf_arch" ]; then
+    curl -fsSL "https://github.com/cloudflare/cloudflared/releases/latest/download/cloudflared-linux-\$cf_arch" -o "$HOME/.local/bin/cloudflared" && chmod +x "$HOME/.local/bin/cloudflared" || true
+  fi
+fi
+if [ -x "$HOME/.local/bin/cloudflared" ]; then
+  pkill -f "cloudflared tunnel" 2>/dev/null || true
+  sleep 1
+  : > "$HOME/barztyl-tunnel.log"
+  setsid nohup "$HOME/.local/bin/cloudflared" tunnel --no-autoupdate --url "http://127.0.0.1:$BARZTYL_PORT" > "$HOME/barztyl-tunnel.log" 2>&1 < /dev/null &
+  for _ in \$(seq 1 15); do
+    sleep 2
+    tunnel_url="\$(grep -oE 'https://[a-z0-9-]+\\.trycloudflare\\.com' "$HOME/barztyl-tunnel.log" | head -n1 || true)"
+    [ -n "\$tunnel_url" ] && break
+  done
+  if [ -n "\${tunnel_url:-}" ]; then
+    echo "\$tunnel_url" > "$HOME/barztyl-tunnel-url.txt"
+    echo "Barztyl tunnel URL: \$tunnel_url"
+  else
+    echo "Cloudflare tunnel did not report a URL yet; see $HOME/barztyl-tunnel.log"
+  fi
+fi
 EOS
   chmod +x "$HOME/start-barztyl.sh"
   bash "$HOME/start-barztyl.sh"
